@@ -510,6 +510,8 @@ NSString * const kSettingsDSMavericksDockLabels = @"DSMavericksDockLabels";
 NSString * const kSettingsDSMavericksDockClassicLabels = @"DSMavericksDockClassicLabels";
 NSString * const kSettingsDSMavericksDockFont = @"DSMavericksDockFont";
 NSString * const kSettingsDSMavericksDockReflections = @"DSMavericksDockReflections";
+NSString * const kSettingsDSMavericksDockLights = @"DSMavericksDockLights";
+NSString * const kSettingsDSMavericksDockClassicLights = @"DSMavericksDockClassicLights";
 NSString * const kSettingsDSMavericksDockBounce = @"DSMavericksDockBounce";
 NSString * const kSettingsDSZeroWakeAnimation = @"DSZeroWakeAnimation";
 NSString * const kSettingsDSZeroBacklightFade = @"DSZeroBacklightFade";
@@ -5250,6 +5252,7 @@ static MavericksDockOptions settings_mavericks_dock_options(NSUserDefaults *d)
         .labels = [d boolForKey:classic ? kSettingsDSMavericksDockClassicLabels : kSettingsDSMavericksDockLabels],
         .font = [d boolForKey:kSettingsDSMavericksDockFont],
         .reflections = [d boolForKey:kSettingsDSMavericksDockReflections],
+        .lights = [d boolForKey:classic ? kSettingsDSMavericksDockClassicLights : kSettingsDSMavericksDockLights],
         .bounce = [d boolForKey:kSettingsDSMavericksDockBounce],
     };
 }
@@ -9447,6 +9450,8 @@ static BOOL settings_key_is_mavericks_dock_option(NSString *key)
            [key isEqualToString:kSettingsDSMavericksDockClassicLabels] ||
            [key isEqualToString:kSettingsDSMavericksDockFont] ||
            [key isEqualToString:kSettingsDSMavericksDockReflections] ||
+           [key isEqualToString:kSettingsDSMavericksDockLights] ||
+           [key isEqualToString:kSettingsDSMavericksDockClassicLights] ||
            [key isEqualToString:kSettingsDSMavericksDockBounce];
 }
 
@@ -10707,6 +10712,8 @@ void settings_register_defaults(void)
         kSettingsDSMavericksDockClassicLabels: @YES,
         kSettingsDSMavericksDockFont: @NO,
         kSettingsDSMavericksDockReflections: @YES,
+        kSettingsDSMavericksDockLights: @YES,
+        kSettingsDSMavericksDockClassicLights: @NO,
         kSettingsDSMavericksDockBounce: @YES,
         kSettingsDSZeroWakeAnimation: @NO,
         kSettingsDSZeroBacklightFade: @NO,
@@ -17697,6 +17704,14 @@ static NSUInteger settings_tab_index_for_title(UITabBarController *tab, NSString
            @"key": kSettingsDSMavericksDockReflections,
            @"title": @"Icon Reflections",
            @"subtitle": @"Mirrors the Dock's icons in the shelf." },
+        @{ @"kind": @"toggle",
+           @"key": kSettingsDSMavericksDockLights,
+           @"title": @"Mavericks Running Lights",
+           @"subtitle": @"A light at each running app on the Mavericks shelf." },
+        @{ @"kind": @"toggle",
+           @"key": kSettingsDSMavericksDockClassicLights,
+           @"title": @"iOS 6 Running Lights",
+           @"subtitle": @"The same lights on the iOS 6 shelf, which had none." },
         @{ @"kind": @"toggle",
            @"key": kSettingsDSMavericksDockBounce,
            @"title": @"Bounce on Banners",

@@ -15,7 +15,7 @@ assert len(re.findall(KEY, S)) == S.count("kSettingsDSHideDockBackground") + 5
 assert not re.search(r"settings_tweak_is_applied\(" + KEY, S)
 assert "result.mavericksDock &&" in S and "settings_key_is_mavericks_dock_option(key)) switchKey = kSettingsDSMavericksDock;" in S
 assert S.count("settings_key_is_mavericks_dock_option(key)") == 3
-for option, value in (("Classic", "NO"), ("Dark", "NO"), ("DarkModeOnly", "NO"), ("DarkIconsOnly", "NO"), ("Glassy", "NO"), ("GlassIconsOnly", "NO"), ("Labels", "NO"), ("ClassicLabels", "YES"), ("Font", "NO"), ("Reflections", "YES"), ("Bounce", "YES")):
+for option, value in (("Classic", "NO"), ("Dark", "NO"), ("DarkModeOnly", "NO"), ("DarkIconsOnly", "NO"), ("Glassy", "NO"), ("GlassIconsOnly", "NO"), ("Labels", "NO"), ("ClassicLabels", "YES"), ("Font", "NO"), ("Reflections", "YES"), ("Lights", "YES"), ("ClassicLights", "NO"), ("Bounce", "YES")):
     option = r"\bkSettingsDSMavericksDock" + option + r"\b"
     assert re.search(option + ": @" + value, S) and len(re.findall(option, SH)) == 1 and re.search(r'@"key": ' + option, S)
     assert re.search(r"isEqualToString:" + option, S[S.index("settings_key_is_mavericks_dock_option(NSString"):][:1200])
@@ -56,6 +56,8 @@ is_new = re.search(r"isNew = @NSPredicate predicateWithFormat: '([^']*)'", share
 install = D[D.index("bool mavericks_dock_install_in_session"):]
 for check in ("names = names && md_has_labels(screens[i].manager, place);", "font = font && md_keeps_fonts(screens[i].manager);", "options.bounce && md_has_banners()"):
     assert install.index(check) < install.index("[compiler install:")
+# Without the lights, SpringBoard does no work for them.
+assert "bool lamps = options.lights &&" in install
 assert install.index("mavericks_dock_remove_in_session()") < install.index("if (!MD_HAS(") < install.index("[compiler install:")
 assert "if (!ok && mavericks_dock_remove_in_session()) r_msg2_main(pool, \"removeAllObjects\"" in install
 

@@ -7428,6 +7428,14 @@ Set the names in the tweak's settings. The first run finds your carriers, or typ
 		<string>图标倒影</string>
 		<key>Mirrors the Dock's icons in the shelf.</key>
 		<string>在搁板上映出程序坞图标的倒影。</string>
+		<key>Mavericks Running Lights</key>
+		<string>Mavericks 运行指示灯</string>
+		<key>iOS 6 Running Lights</key>
+		<string>iOS 6 运行指示灯</string>
+		<key>A light at each running app on the Mavericks shelf.</key>
+		<string>在 Mavericks 搁板上，每个正在运行的 App 都有一个指示灯。</string>
+		<key>The same lights on the iOS 6 shelf, which had none.</key>
+		<string>在 iOS 6 搁板上也显示这些指示灯，原版没有。</string>
 		<key>Bounce on Banners</key>
 		<string>横幅出现时弹跳</string>
 		<key>An app's icon jumps in the Dock when the app shows a banner. Not with Reduce Motion.</key>

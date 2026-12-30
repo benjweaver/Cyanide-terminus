@@ -262,7 +262,7 @@ bool mavericks_dock_install_in_session(MavericksDockOptions options)
         names = names && md_has_labels(screens[i].manager, place);
         font = font && md_keeps_fonts(screens[i].manager);
     }
-    bool lamps = !classic && MD_HAS("SBApplicationIcon", "application") && MD_HAS("SBApplication", "processState") &&
+    bool lamps = options.lights && MD_HAS("SBApplicationIcon", "application") && MD_HAS("SBApplication", "processState") &&
         MD_HAS("SBApplicationProcessState", "isRunning");
     bool bounce = options.bounce && md_has_banners() && MD_HAS("SBApplicationIcon", "applicationBundleID") &&
         MD_HAS("SBIconView", "isEditing", "isDragging", "isShowingContextMenu");
@@ -348,7 +348,7 @@ bool mavericks_dock_install_in_session(MavericksDockOptions options)
     if (options.labels && !names) log_user("[MAVERICKS] This iOS version can't show the Dock's app labels.\n");
     if (options.font && !font) log_user("[MAVERICKS] This iOS version can't change the font of the app labels.\n");
     if (options.bounce && !bounce) log_user("[MAVERICKS] This iOS version can't tell which app shows a banner.\n");
-    if (!classic && !lamps) log_user("[MAVERICKS] This iOS version can't tell which apps are running.\n");
+    if (options.lights && !lamps) log_user("[MAVERICKS] This iOS version can't tell which apps are running.\n");
     log_user("[MAVERICKS] The shelf is on. Cyanide can be closed.\n");
     return true;
 }

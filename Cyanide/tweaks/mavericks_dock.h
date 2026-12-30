@@ -18,6 +18,7 @@ typedef struct {
     bool labels;        // the apps' names on the shelf
     bool font;          // the names of all icons in the font of iOS 6
     bool reflections;   // of the icons, on the shelf
+    bool lights;        // at the running apps
     bool bounce;        // an app's icon jumps when the app shows a banner
 } MavericksDockOptions;
 

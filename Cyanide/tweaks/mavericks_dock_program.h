@@ -84,7 +84,7 @@ getFlip = @NSExpression expressionWithFormat: 'TERNARY(onLeft==1,-1,1)'
 +lamps one = @NSNumber numberWithInteger: 1
 +lamps zero = @NSValue valueWithCGSize: (0,0)
 +lamps getLampX = @NSExpression expressionWithFormat: 'TERNARY(onLeft==1,TERNARY(row.frame.origin.x-panel.frame.origin.x<row.bounds.#size.width,panel.frame.origin.x+3,row.frame.origin.x-4),TERNARY(panel.frame.origin.x+panel.bounds.#size.width-row.frame.origin.x<row.bounds.#size.width*2,panel.frame.origin.x+panel.bounds.#size.width-3,row.frame.origin.x+row.bounds.#size.width+4))'
-+lamps getLampY = @NSExpression expressionWithFormat: 'TERNARY(flat==0&&row.frame.origin.y+row.bounds.#size.height*1.5>base,base+deep+1.5,row.frame.origin.y+row.bounds.#size.height+4)'
++lamps getLampY = @NSExpression expressionWithFormat: 'TERNARY(flat==0&&row.frame.origin.y+row.bounds.#size.height*1.5>base,base+deep+$rim-1.5,row.frame.origin.y+row.bounds.#size.height+4)'
 +bounce it:p = app notificationDispatcher
 +bounce banners = it bannerDestination
 +bounce memo = @NSMutableDictionary new
