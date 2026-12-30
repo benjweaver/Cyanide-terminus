@@ -398,15 +398,17 @@ static bool stagestrip_read_remote_cstr(uint64_t addr, char *buf, size_t maxLen)
     return true;
 }
 
+static bool stagestrip_bid_is_self(const char *bid);
+
 // Mirrors killallapps' filter — drop SpringBoard, lockscreen, widget renderers,
 // XPC services, and other things that are technically "running" but never
 // appear as switcher cards.
 static bool stagestrip_bid_is_user_app(const char *bid)
 {
     if (!bid || !*bid) return false;
+    if (stagestrip_bid_is_self(bid)) return false;
 
     static const char *deny_exact[] = {
-        "com.zeroxjf.ios-cyanide1",
         "com.apple.springboard",
         "com.apple.PineBoard",
         "com.apple.InCallService",
@@ -1005,7 +1007,8 @@ static uint64_t stagestrip_make_slot(uint64_t sbApp, uint64_t fallbackIcon, cons
 // black-tile run).
 static bool stagestrip_bid_is_self(const char *bid)
 {
-    return bid && strcmp(bid, "com.zeroxjf.ios-cyanide1") == 0;
+    const char *own = NSBundle.mainBundle.bundleIdentifier.UTF8String;
+    return bid && own && strcmp(bid, own) == 0;
 }
 
 // Get the main display SBSceneManager via SBSceneManagerCoordinator. Used to
@@ -5625,7 +5628,7 @@ static int stagestrip_poll_picker_command(void)
             // hit that one after we foreground the app.)
             printf("[STAGE] picker: cog tapped — launching Cyanide app\n");
             stagestrip_hide_picker_overlay_animated();
-            stagestrip_launch_foreground("com.zeroxjf.ios-cyanide1");
+            stagestrip_launch_foreground(NSBundle.mainBundle.bundleIdentifier.UTF8String);
             return cmd;
         }
 

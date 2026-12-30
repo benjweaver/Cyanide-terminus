@@ -100,8 +100,11 @@ static bool bid_is_skippable(const char *bid)
 {
     if (!bid || !*bid) return true;
 
+    // Cyanide itself, under whatever bundle ID it was signed with.
+    const char *own = NSBundle.mainBundle.bundleIdentifier.UTF8String;
+    if (own && strcmp(bid, own) == 0) return true;
+
     static const char *deny_exact[] = {
-        "com.zeroxjf.ios-cyanide1",
         "com.apple.springboard",
         "com.apple.PineBoard",
         "com.apple.InCallService",
