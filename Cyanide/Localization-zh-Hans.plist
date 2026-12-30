@@ -7344,6 +7344,14 @@ Set the names in the tweak's settings. The first run finds your carriers, or typ
 		<string>所有 App 名称均使用 Helvetica Neue Bold：主屏幕、文件夹、App 资源库和程序坞。</string>
 		<key>App name font</key>
 		<string>App 名称字体</string>
+		<key>Icon Reflections</key>
+		<string>图标倒影</string>
+		<key>Mirrors the Dock's icons in the shelf.</key>
+		<string>在搁板上映出程序坞图标的倒影。</string>
+		<key>Bounce on Banners</key>
+		<string>横幅出现时弹跳</string>
+		<key>An app's icon jumps in the Dock when the app shows a banner. Not with Reduce Motion.</key>
+		<string>App 显示横幅时，它在程序坞中的图标会弹跳。开启“减弱动态效果”时不会弹跳。</string>
 	</dict>
 </dict>
 </plist>

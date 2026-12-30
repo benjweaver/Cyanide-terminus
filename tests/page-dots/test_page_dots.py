@@ -4,7 +4,7 @@ import pathlib, re, subprocess, tempfile
 CY = pathlib.Path(__file__).resolve().parents[2] / "Cyanide"
 S, M, H, P = ((CY / f).read_text() for f in ("SettingsViewController.m", "tweaks/darksword_tweaks.m", "tweaks/darksword_tweaks.h", "installer/PackageCatalog.m"))
 assert S.count("kSettingsDSHidePageDots") == S.count("kSettingsDSHideDockBackground")
-assert len(re.findall(r"\bhidePageDots\b", S)) == len(re.findall(r"\bhideDockBackground\b", S))
+assert len(re.findall(r"\bhidePageDots\b", S)) == len(re.findall(r"\bhideDockBackground\b", S)) - 1   # the Mavericks shelf follows that one
 assert P.count("enabledKey:kSettingsDSHidePageDots") == 1
 ids = [x.strip() for x in re.search(r"typedef enum \{([^}]*)DSTweakCount", H).group(1).split(",")]
 names = re.findall(r'@"(\w+)"', re.search(r"kDSTweakNames\[DSTweakCount\] = \{(.*?)\};", M, re.S).group(1))

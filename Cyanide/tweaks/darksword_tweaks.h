@@ -28,7 +28,7 @@ bool darksword_tweak_hide_new_app_dots_in_session(void);
 // its place; before that the background is a separate view and is hidden.
 bool darksword_tweak_hide_dock_background_in_session(void);
 // A Mavericks (or, with classic, iOS 6) shelf in place of the dock's background,
-// until the next respring. Takes the background away the same way.
+// until the next respring. Stored in SpringBoard, so it runs without Cyanide.
 bool darksword_tweak_mavericks_dock_in_session(MavericksDockOptions options);
 // No page dots on the Home Screen, until the next respring. Only the dots: the
 // control around them stays, because the Search button's tap goes through it.

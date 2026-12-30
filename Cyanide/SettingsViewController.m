@@ -508,6 +508,8 @@ NSString * const kSettingsDSMavericksDockGlassIconsOnly = @"DSMavericksDockGlass
 NSString * const kSettingsDSMavericksDockLabels = @"DSMavericksDockLabels";
 NSString * const kSettingsDSMavericksDockClassicLabels = @"DSMavericksDockClassicLabels";
 NSString * const kSettingsDSMavericksDockFont = @"DSMavericksDockFont";
+NSString * const kSettingsDSMavericksDockReflections = @"DSMavericksDockReflections";
+NSString * const kSettingsDSMavericksDockBounce = @"DSMavericksDockBounce";
 NSString * const kSettingsDSZeroWakeAnimation = @"DSZeroWakeAnimation";
 NSString * const kSettingsDSZeroBacklightFade = @"DSZeroBacklightFade";
 NSString * const kSettingsDSDoubleTapToLock   = @"DSDoubleTapToLock";
@@ -4294,7 +4296,7 @@ static bool settings_apply_sbc_from_defaults_locked(NSUserDefaults *d)
     if (![d boolForKey:kSettingsSBCEnabled]) return false;
 
     BOOL landscape = settings_home_screen_rotates() && [d boolForKey:kSettingsSBCLandscapeEnabled];
-    return sbcustomizer_apply_in_session((int)[d integerForKey:kSettingsSBCDockIcons],
+    bool ok = sbcustomizer_apply_in_session((int)[d integerForKey:kSettingsSBCDockIcons],
                                          (int)[d integerForKey:kSettingsSBCCols],
                                          (int)[d integerForKey:kSettingsSBCRows],
                                          landscape ? (int)[d integerForKey:kSettingsSBCLandscapeCols] : 0,
@@ -4305,6 +4307,9 @@ static bool settings_apply_sbc_from_defaults_locked(NSUserDefaults *d)
                                          (int)[d integerForKey:kSettingsSBCOtherPageIcons],
                                          [d boolForKey:kSettingsSBCAutoDockApp],
                                          [d stringForKey:kSettingsSBCDockAppBundleID].UTF8String);
+    // Its shelf doesn't notice another number of icons by itself.
+    if (settings_tweak_is_applied(kSettingsDSMavericksDock)) mavericks_dock_update_in_session();
+    return ok;
 }
 
 static NSString *settings_nicebar_key(NSString *prefix, NSInteger slot)
@@ -5124,6 +5129,8 @@ static MavericksDockOptions settings_mavericks_dock_options(NSUserDefaults *d)
         .glassOnly = [d boolForKey:kSettingsDSMavericksDockGlassIconsOnly],
         .labels = [d boolForKey:classic ? kSettingsDSMavericksDockClassicLabels : kSettingsDSMavericksDockLabels],
         .font = [d boolForKey:kSettingsDSMavericksDockFont],
+        .reflections = [d boolForKey:kSettingsDSMavericksDockReflections],
+        .bounce = [d boolForKey:kSettingsDSMavericksDockBounce],
     };
 }
 
@@ -5151,7 +5158,8 @@ static SettingsDarkTweaksResult settings_apply_dark_tweaks_from_defaults_locked(
     BOOL hideNewAppDots = on(kSettingsDSHideNewAppDots);
     BOOL hideDockBackground = on(kSettingsDSHideDockBackground);
     BOOL hidePageDots = on(kSettingsDSHidePageDots);
-    BOOL mavericksDock = on(kSettingsDSMavericksDock);
+    BOOL mavericksDock = on(kSettingsDSMavericksDock) ||
+        (hideDockBackground && settings_tweak_is_applied(kSettingsDSMavericksDock));
     BOOL zeroWakeAnimation = on(kSettingsDSZeroWakeAnimation);
     BOOL zeroBacklightFade = on(kSettingsDSZeroBacklightFade);
     BOOL doubleTapToLock = on(kSettingsDSDoubleTapToLock);
@@ -5355,6 +5363,21 @@ static long long settings_read_lock_screen_duration(void)
     }
 }
 
+// The iPad Dock replaces the usual one: it hides what holds the icons, which must
+// not be the shelf. Afterwards, the shelf needs to find the Dock again.
+static void settings_prepare_new_dock_locked(void)
+{
+    if (settings_tweak_is_applied(kSettingsDSMavericksDock)) mavericks_dock_remove_in_session();
+}
+
+static void settings_follow_new_dock_locked(NSUserDefaults *d)
+{
+    if (settings_tweak_is_applied(kSettingsDSMavericksDock)) {
+        settings_mark_tweak_applied(kSettingsDSMavericksDock,
+                                    darksword_tweak_mavericks_dock_in_session(settings_mavericks_dock_options(d)));
+    }
+}
+
 static bool settings_apply_layout_extras_from_defaults_locked(NSUserDefaults *d)
 {
     if (![d boolForKey:kSettingsLayoutExtrasEnabled]) return false;
@@ -5368,14 +5391,18 @@ static bool settings_apply_layout_extras_from_defaults_locked(NSUserDefaults *d)
     NSInteger dkPct = [d integerForKey:kSettingsLayoutDockScalePct];
     double homeScale = (hsPct > 0) ? (double)hsPct / 100.0 : 1.0;
     double dockScale = (dkPct > 0) ? (double)dkPct / 100.0 : 1.0;
-    return darksword_layout_apply_in_session(exL, exR, exT, exB, dockExL, dockExR, homeScale, dockScale);
+    bool ok = darksword_layout_apply_in_session(exL, exR, exT, exB, dockExL, dockExR, homeScale, dockScale);
+    if (settings_tweak_is_applied(kSettingsDSMavericksDock)) mavericks_dock_update_in_session();
+    return ok;
 }
 
 static bool settings_restore_layout_extras_locked(void)
 {
     // Restore only SpringBoard's live state. The saved Layout Extras values
     // remain available if the user enables the feature again.
-    return darksword_layout_restore_in_session();
+    bool ok = darksword_layout_restore_in_session();
+    if (settings_tweak_is_applied(kSettingsDSMavericksDock)) mavericks_dock_update_in_session();
+    return ok;
 }
 
 static GravityLiteConfig settings_gravitylite_config_from_defaults(NSUserDefaults *d)
@@ -9376,7 +9403,9 @@ static BOOL settings_key_is_mavericks_dock_option(NSString *key)
            [key isEqualToString:kSettingsDSMavericksDockGlassIconsOnly] ||
            [key isEqualToString:kSettingsDSMavericksDockLabels] ||
            [key isEqualToString:kSettingsDSMavericksDockClassicLabels] ||
-           [key isEqualToString:kSettingsDSMavericksDockFont];
+           [key isEqualToString:kSettingsDSMavericksDockFont] ||
+           [key isEqualToString:kSettingsDSMavericksDockReflections] ||
+           [key isEqualToString:kSettingsDSMavericksDockBounce];
 }
 
 static void settings_note_package_configuration_changed(NSString *key)
@@ -10219,7 +10248,9 @@ static void settings_schedule_live_apply_for_key(NSString *key)
                     if (settings_cleanup_in_progress() ||
                         ![d boolForKey:kSettingsFloatingDockEnabled] ||
                         !g_springboard_rc_ready) return;
+                    settings_prepare_new_dock_locked();
                     bool ok = floatingdock_apply_in_session();
+                    settings_follow_new_dock_locked(d);
                     settings_mark_tweak_applied(kSettingsFloatingDockEnabled,
                                                 ok && [d boolForKey:kSettingsFloatingDockEnabled]);
                     printf("[SETTINGS] live iPad Dock apply result=%d\n", ok);
@@ -10232,7 +10263,11 @@ static void settings_schedule_live_apply_for_key(NSString *key)
             if (g_springboard_rc_ready) {
                 dispatch_async(dispatch_get_global_queue(0, 0), ^{
                     @synchronized (settings_rc_lock()) {
-                        if (g_springboard_rc_ready && floatingdock_has_state()) floatingdock_stop_in_session();
+                        if (g_springboard_rc_ready && floatingdock_has_state()) {
+                            settings_prepare_new_dock_locked();
+                            floatingdock_stop_in_session();
+                            settings_follow_new_dock_locked(d);
+                        }
                     }
                 });
             } else {
@@ -10623,6 +10658,8 @@ void settings_register_defaults(void)
         kSettingsDSMavericksDockLabels: @NO,
         kSettingsDSMavericksDockClassicLabels: @YES,
         kSettingsDSMavericksDockFont: @NO,
+        kSettingsDSMavericksDockReflections: @YES,
+        kSettingsDSMavericksDockBounce: @YES,
         kSettingsDSZeroWakeAnimation: @NO,
         kSettingsDSZeroBacklightFade: @NO,
         kSettingsDSDoubleTapToLock:   @NO,
@@ -11920,7 +11957,9 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                     }
                     if (runFloatingDock) {
                         settings_progress(&step, total, "Creating iPad Dock");
+                        settings_prepare_new_dock_locked();
                         bool ok = floatingdock_apply_in_session();
+                        settings_follow_new_dock_locked(d);
                         settings_mark_tweak_applied(kSettingsFloatingDockEnabled,
                                                     ok && [d boolForKey:kSettingsFloatingDockEnabled]);
                         printf("[SETTINGS] iPad Dock result=%d\n", ok);
@@ -11929,7 +11968,9 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                                  ok ? "created" : "did not apply");
                         if (!ok) [runWarnings addObject:@"iPad Dock"];
                     } else if (!floatingDockEnabled && floatingdock_has_state()) {
+                        settings_prepare_new_dock_locked();
                         floatingdock_stop_in_session();
+                        settings_follow_new_dock_locked(d);
                     }
 
                     if ((sessionLost = settings_run_session_lost_locked())) {
@@ -17611,6 +17652,14 @@ static NSUInteger settings_tab_index_for_title(UITabBarController *tab, NSString
            @"key": kSettingsDSMavericksDockFont,
            @"title": @"iOS 6 Font for All Icons",
            @"subtitle": @"Helvetica Neue Bold for every app name: Home Screen, folders, App Library and Dock." },
+        @{ @"kind": @"toggle",
+           @"key": kSettingsDSMavericksDockReflections,
+           @"title": @"Icon Reflections",
+           @"subtitle": @"Mirrors the Dock's icons in the shelf." },
+        @{ @"kind": @"toggle",
+           @"key": kSettingsDSMavericksDockBounce,
+           @"title": @"Bounce on Banners",
+           @"subtitle": @"An app's icon jumps in the Dock when the app shows a banner. Not with Reduce Motion." },
     ];
 }
 
@@ -18679,7 +18728,7 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
         return CyanideLocalized(@"Overrides _UIAnimationDragCoefficient in SpringBoard. Type the raw coefficient: 1.00 = stock, 0.50 = 2× faster, 0.25 = 4× faster, minimum 0.01. Originally from kolbicz/DarkSword-Tweaks.");
     }
     if (s == SectionMavericksDock) {
-        return @"The glass shelf of Mavericks Dock by Ben Weaver, with reflections of the Dock icons. Apply again after changing the text size. Running lights and bouncing icons need a jailbreak and are not included.";
+        return @"The glass shelf of Mavericks Dock by Ben Weaver, with reflections of the Dock icons and lights for open apps. A Dock at the side of the screen gets a flat panel. It works until the next respring, also with Cyanide closed. Apply again after changing the text size.";
     }
     if (s == SectionLockScreenDuration) {
         return CyanideLocalized(@"Extends the lock screen's own dim-then-sleep timer (separate from Settings > Auto-Lock) so you get more time to read notifications. Type the exact seconds, then tap Apply — it writes the SpringBoard preference SBMinimumLockscreenIdleTime (a global floor) and offers a respring to apply it. Like OTA Updates it is a manual action; the value persists across respring and reboot. Tap Remove to restore stock. Run the chain at least once first so kernel access is active.");

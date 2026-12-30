@@ -1,13 +1,12 @@
 //
 //  mavericks_dock.h
-//  The static shelf of Mavericks Dock by Ben Weaver, drawn over RemoteCall.
+//  Mavericks Dock by Ben Weaver, without code in SpringBoard.
 //
 
 #ifndef mavericks_dock_h
 #define mavericks_dock_h
 
 #import <stdbool.h>
-#import <stdint.h>
 
 typedef struct {
     bool classic;       // the dark iOS 6 shelf instead of the Mavericks one
@@ -18,13 +17,16 @@ typedef struct {
     bool glassOnly;     // glassy with clear and tinted icons only
     bool labels;        // the apps' names on the shelf
     bool font;          // the names of all icons in the font of iOS 6
+    bool reflections;   // of the icons, on the shelf
+    bool bounce;        // an app's icon jumps when the app shows a banner
 } MavericksDockOptions;
 
-// Session open. Puts the shelf at the back of dock (an SBDockView whose own
-// background is already gone), or replaces the one there. icons is the dock's
-// icon list.
-bool mavericks_dock_show_shelf(uint64_t dock, uint64_t icons, MavericksDockOptions options);
-// Puts labels and font back as well. True when no shelf is left in dock.
-bool mavericks_dock_remove_shelf(uint64_t dock);
+// Session open. Stores the tweak in SpringBoard, which then runs it without
+// Cyanide until the next respring. Replaces an earlier one.
+bool mavericks_dock_install_in_session(MavericksDockOptions options);
+// Fits an installed one to the Dock again, after Cyanide has changed its icons.
+bool mavericks_dock_update_in_session(void);
+// True when none is left.
+bool mavericks_dock_remove_in_session(void);
 
 #endif

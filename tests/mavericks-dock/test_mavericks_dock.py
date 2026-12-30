@@ -1,90 +1,92 @@
 #!/usr/bin/env python3
-"""Mavericks Dock is in every tweak list, draws its reflections in front of the icons they mirror, makes sure frames arrive, keeps the labels on its shelf, and shares the hidden Dock background with Hide Dock Background."""
-import pathlib, re, subprocess, tempfile
-CY = pathlib.Path(__file__).resolve().parents[2] / "Cyanide"
-S, SH, M, H, P, D = ((CY / f).read_text() for f in ("SettingsViewController.m", "SettingsViewController.h", "tweaks/darksword_tweaks.m", "tweaks/darksword_tweaks.h", "installer/PackageCatalog.m", "tweaks/mavericks_dock.m"))
+"""Mavericks Dock is in every tweak list, its program only uses names that exist and gives everything back, and it shares the hidden Dock background with Hide Dock Background."""
+import pathlib, re, subprocess, sys, tempfile
+TESTS = pathlib.Path(__file__).resolve().parents[1]
+CY = TESTS.parent / "Cyanide"
+sys.path.insert(0, str(TESTS / "remote-program"))
+import program
+S, SH, M, H, P, D, DH = ((CY / f).read_text() for f in ("SettingsViewController.m", "SettingsViewController.h", "tweaks/darksword_tweaks.m", "tweaks/darksword_tweaks.h", "installer/PackageCatalog.m", "tweaks/mavericks_dock.m", "tweaks/mavericks_dock_program.h"))
 KEY = r"\bkSettingsDSMavericksDock\b"
-# The lists of a tweak that works, plus the two places where an option stands for its switch, and the layout step that leaves its labels alone.
-assert len(re.findall(KEY, S)) == S.count("kSettingsDSHideDockBackground") + 3
-assert len(re.findall(r"\bmavericksDock\b", S)) == len(re.findall(r"\bhideDockBackground\b", S))
+# The lists of a tweak that works, the two places where an option stands for its switch, the layout step that leaves
+# its labels alone, and what changes the Dock's icons (a count, a layout, Hide Dock Background, or another Dock).
+assert len(re.findall(KEY, S)) == S.count("kSettingsDSHideDockBackground") + 10
 assert "result.mavericksDock &&" in S and "settings_key_is_mavericks_dock_option(key)) switchKey = kSettingsDSMavericksDock;" in S
 assert S.count("settings_key_is_mavericks_dock_option(key)") == 3
-for option, value in (("Classic", "NO"), ("Dark", "NO"), ("DarkModeOnly", "NO"), ("DarkIconsOnly", "NO"), ("Glassy", "NO"), ("GlassIconsOnly", "NO"), ("Labels", "NO"), ("ClassicLabels", "YES"), ("Font", "NO")):
+for option, value in (("Classic", "NO"), ("Dark", "NO"), ("DarkModeOnly", "NO"), ("DarkIconsOnly", "NO"), ("Glassy", "NO"), ("GlassIconsOnly", "NO"), ("Labels", "NO"), ("ClassicLabels", "YES"), ("Font", "NO"), ("Reflections", "YES"), ("Bounce", "YES")):
     option = r"\bkSettingsDSMavericksDock" + option + r"\b"
     assert re.search(option + ": @" + value, S) and len(re.findall(option, SH)) == 1 and re.search(r'@"key": ' + option, S)
-    assert re.search(r"isEqualToString:" + option, S[S.index("settings_key_is_mavericks_dock_option(NSString"):][:1000])
+    assert re.search(r"isEqualToString:" + option, S[S.index("settings_key_is_mavericks_dock_option(NSString"):][:1200])
 # Cyanide's own Dock labels, when off, must not take the shelf's away.
 assert S.index("BOOL shelfHasLabels") < S.index("&& shelfHasLabels) {") < S.index("sbcustomizer_set_dock_labels_in_session(showDock")
 assert P.count("enabledKey:kSettingsDSMavericksDock\n") == 1 and "settingsSection = kSecMavericksDock" in P
 ids = [x.strip() for x in re.search(r"typedef enum \{([^}]*)DSTweakCount", H).group(1).split(",")]
 names = re.findall(r'@"(\w+)"', re.search(r"kDSTweakNames\[DSTweakCount\] = \{(.*?)\};", M, re.S).group(1))
 assert ids.index("DSTweakMavericksDock") == names.index("mavericks")
-def fn(src, sig):
-    i = src.index("\n" + sig); return src[i:src.index("\n}\n", i) + 3]
-# A portal that is drawn before its source stays empty.
-# One that gets its source before it is on screen, but after init, does too.
-assert '"initWithSourceView:", source,' in fn(D, "static uint64_t md_new_portal(") and '"setSourceView:"' not in D
-assert '(dock, "addSubview:", clip,' in fn(D, "static bool md_add_reflections(")
-assert '(dock, "insertSubview:atIndex:", shelf, 0,' in fn(D, "bool mavericks_dock_show_shelf(")
-undo = fn(M, "bool darksword_tweak_undo_in_session(DSTweak tweak)")
+
+# --- The program ---
+shared, part, end = (program.text(DH, "kMavericksDock" + name) for name in ("Shared", "Part", "End"))
+settings = set(re.findall(r'^        @"(\w+)": ', D, re.M)) | set(re.findall(r'settings\[@"(\w+)"\] = ', D))
+given = {"pool", "memory", "fadeArt", "tintArt", "tintSideArt"}
+given |= {f"{glass}{art}" for glass in ("classic", "pale", "dark", "glassy") for art in ("Art", "SideArt")}
+given |= {f"{name}{i}" for name in ("root", "manager", "float") for i in (1, 2)}
+sections = program.check(shared + part.replace("~", "1") + part.replace("~", "2") + end, settings, given)
+# Nothing runs the program until it is whole, and what it listens to is given back before it is freed.
+assert list(sections)[-1] == "connect" and "do later" == sections["connect"][-1]
+program.in_order(sections, "off", "center removeObserver: later!", "do leave1", "do leave2", "removeObjectForKey:", ":removeAllObjects")
+install = D[D.index("bool mavericks_dock_install_in_session"):]
+assert install.index("mavericks_dock_remove_in_session()") < install.index("if (!MD_HAS(") < install.index("[compiler install:")
+assert "if (!ok && mavericks_dock_remove_in_session()) r_msg2_main(pool, \"removeAllObjects\"" in install
+
+# --- With Hide Dock Background ---
+def fn(sig):
+    i = M.index("\n" + sig); return M[i:M.index("\n}\n", i) + 3]
+undo = fn("bool darksword_tweak_undo_in_session(DSTweak tweak)")
 body = undo[undo.index("    if (tweak == DSTweakDoubleTapLock)"):undo.index("    } else if (tweak == DSTweakPageDots")] + "    }\n"
 STUB = r"""
 #import <Foundation/Foundation.h>
-#import <AppKit/AppKit.h>
-#define NSStringFromCGRect NSStringFromRect
 #include <assert.h>
 #include <stdbool.h>
 typedef enum { DSTweakDoubleTapLock, DSTweakDockBackground, DSTweakMavericksDock } DSTweak;
 static NSString *const kDSTweakNames[] = { @"doubletap", @"dockbg", @"mavericks" };
 OPTIONS
-static NSMutableDictionary *tweaks; static bool shelf, hidden, stuck, noDock, noShelf;
-void log_user(const char *f, ...) {}
+static NSMutableDictionary *tweaks; static int current; static bool floats, shelf, hidden, stuck, unknown;
 void ds_remove_double_tap_to_lock(void) {}
-uint64_t ds_dock_view(void) { return noDock ? 0 : 6; }
-bool r_is_objc_ptr(uint64_t p) { return p != 0; }
-uint64_t r_msg2_main(uint64_t o, const char *s, uint64_t a, uint64_t b, uint64_t c, uint64_t d) { assert(!strcmp(s, "dockListView")); return 7; }
-void darksword_journal_begin(int t) { assert(t == DSTweakMavericksDock); tweaks[@"mavericks"] = @[]; }
-void ds_journal_record(NSString *t, uint64_t a, uint64_t b, uint64_t c, int d, uint64_t e, uint64_t f) { assert(!shelf || hidden); tweaks[@"mavericks"] = @[t]; }
-bool ds_set_dock_background_hidden(bool h) { hidden = h; return true; }
-bool mavericks_dock_show_shelf(uint64_t dock, uint64_t icons, MavericksDockOptions options) { assert(hidden && options.labels == options.classic && !options.font && [tweaks[@"mavericks"] count]); return shelf = !noShelf; }
-bool mavericks_dock_remove_shelf(uint64_t dock) { if (stuck) return false; shelf = false; return true; }
-static bool undo(DSTweak tweak);
-bool darksword_tweak_undo_in_session(DSTweak tweak) { return undo(tweak); }
-// A held main thread: `needs` is what has to happen before a new frame arrives.
-enum { Nothing, Pause, RunLoop, Center, LongPause, Never };
-static int needs, sent; static unsigned ran; static CGRect remote, queued;
-bool remote_call_duo_session_lost(bool *r) { return false; }
-bool remote_call_run_main_loop(unsigned ms) { ran = ms; if (needs == RunLoop && !CGRectIsNull(queued)) remote = queued; queued = CGRectNull; return true; }
-bool r_msg2_main_raw_async(uint64_t o, const char *s, const void *a, size_t n, ...) { sent++; memcpy(&queued, a, n); return true; }
-uint64_t r_msg2_main_raw(uint64_t o, const char *s, const void *a, size_t n, ...) {
-    bool frame = !strcmp(s, "setFrame:"), bounds = !strcmp(s, "setBounds:"); CGRect r; CGPoint c;
-    if (!bounds) sent++;
-    if (frame) { memcpy(&r, a, n); if (needs == Nothing || (needs == Pause && ran) || (needs == LongPause && ran >= 1500)) remote = r; }
-    else if (needs == Center) { if (bounds) memcpy(&remote, a, n); else { memcpy(&c, a, n); remote.origin = CGPointMake(c.x - remote.size.width / 2, c.y - remote.size.height / 2); } }
-    ran = 0; return 0; }
-bool md_get_rect(uint64_t v, const char *s, CGRect *out) { assert(!strcmp(s, "frame")); *out = remote; return true; }
-static bool frame(int what) { needs = what; sent = 0; ran = 0; remote = CGRectZero; queued = CGRectNull; return md_set_frame(5, CGRectMake(8, 53.68, 414, 56.44)) == (what != Never) && sent == MIN(what + 1, 5); }
+uint64_t ds_dock_view(void) { return floats ? 0 : 6; }
+int ds_floating_docks(uint64_t *docks, int most) { return floats ? 1 : 0; }
+NSDictionary *ds_journal_for_session(void) { return @{ @"tweaks": tweaks }; }
+void darksword_journal_begin(int t) { current = t; }
+void ds_journal_record(NSString *t, uint64_t a, uint64_t b, uint64_t c, int d, uint64_t e, uint64_t f) { tweaks[kDSTweakNames[current]] = @[t]; }
+bool ds_set_dock_background_hidden(bool h) { assert(!h || [tweaks[kDSTweakNames[current]] count] || !shelf); hidden = h; return true; }
+bool ds_set_floating_docks_background_hidden(const uint64_t *docks, int count, bool h) { return ds_set_dock_background_hidden(h); }
+// The shelf hides the background for itself, and shows it when it goes. It can't be put in a floating Dock without one.
+bool mavericks_dock_remove_in_session(void) { if (stuck) return false; if (shelf) hidden = false; shelf = false; return true; }
+bool mavericks_dock_update_in_session(void) { if (shelf) hidden = true; return true; }
+bool mavericks_dock_install_in_session(MavericksDockOptions options) { if (!mavericks_dock_remove_in_session() || unknown) return false; assert(!floats || !hidden); return shelf = hidden = true; }
 """.replace("OPTIONS", re.search(r"typedef struct \{.*?\} MavericksDockOptions;", (CY / "tweaks/mavericks_dock.h").read_text(), re.S).group(0))
 MAIN = r"""
 static bool undo(DSTweak tweak) {
     NSDictionary *journal = @{ @"tweaks": tweaks }; NSArray *entries = tweaks[kDSTweakNames[tweak]];
 """ + body + r"""
     [tweaks removeObjectForKey:kDSTweakNames[tweak]]; return true; }
-static void both(void) { tweaks = [@{ @"dockbg": @[@"x"] } mutableCopy]; hidden = true; assert(darksword_tweak_mavericks_dock_in_session((MavericksDockOptions){ 0 })); }
+static bool dock(void) { return darksword_tweak_mavericks_dock_in_session((MavericksDockOptions){ 0 }); }
+static bool background(void) { return darksword_tweak_hide_dock_background_in_session(); }
 int main(void) {
-    tweaks = [NSMutableDictionary new];
-    noDock = true; assert(!darksword_tweak_mavericks_dock_in_session((MavericksDockOptions){ 0 }) && !hidden && !tweaks.count); noDock = false;
-    assert(darksword_tweak_mavericks_dock_in_session((MavericksDockOptions){ .classic = true, .labels = true }) && shelf && hidden);
-    stuck = true; assert(!undo(DSTweakMavericksDock) && hidden && [tweaks[@"mavericks"] count]); stuck = false;   // can be tried again
-    assert(undo(DSTweakMavericksDock) && !shelf && !hidden);
-    both(); assert(undo(DSTweakMavericksDock) && !shelf && hidden); assert(undo(DSTweakDockBackground) && !hidden);
-    both(); assert(undo(DSTweakDockBackground) && shelf && hidden); assert(undo(DSTweakMavericksDock) && !shelf && !hidden);
-    noShelf = true; assert(!darksword_tweak_mavericks_dock_in_session((MavericksDockOptions){ 0 }) && !hidden && !tweaks.count);   // no bare Dock
-    for (int what = Nothing; what <= Never; what++) assert(frame(what));
+    for (int i = 0; i < 2; i++) {
+        floats = i; tweaks = [NSMutableDictionary new]; shelf = hidden = false;
+        assert(dock() && shelf && hidden && dock());
+        stuck = true; assert(!undo(DSTweakMavericksDock) && shelf && [tweaks[@"mavericks"] count]); stuck = false;   // can be tried again
+        assert(undo(DSTweakMavericksDock) && !shelf && !hidden && !tweaks.count);
+        // Both, in either order, and each one can go first.
+        assert(background() && hidden && dock() && shelf);
+        assert(undo(DSTweakMavericksDock) && !shelf && hidden && undo(DSTweakDockBackground) && !hidden);
+        assert(dock() && background() && hidden && dock() && shelf);
+        assert(undo(DSTweakDockBackground) && shelf && hidden && undo(DSTweakMavericksDock) && !shelf && !hidden);
+        unknown = true; assert(!dock() && !shelf && !hidden); unknown = false;   // no bare Dock
+    }
     puts("mavericks dock ok"); }
 """
-code = fn(M, "bool darksword_tweak_mavericks_dock_in_session(MavericksDockOptions options)") + fn(M, "static bool ds_undo_mavericks_dock(bool backgroundStaysHidden)")
+code = fn("bool darksword_tweak_hide_dock_background_in_session(void)") + fn("bool darksword_tweak_mavericks_dock_in_session(MavericksDockOptions options)")
 with tempfile.TemporaryDirectory() as tmp:
-    pathlib.Path(tmp, "t.m").write_text(STUB.replace("static bool frame(int", fn(D, "static bool md_frame_is(") + fn(D, "static bool md_set_frame(") + "static bool frame(int") + code + MAIN)
-    subprocess.run(["clang", "-w", "-fobjc-arc", "-framework", "Foundation", "-framework", "CoreGraphics", "-framework", "AppKit", f"{tmp}/t.m", "-o", f"{tmp}/t"], check=True)
+    pathlib.Path(tmp, "t.m").write_text(STUB + code + MAIN)
+    subprocess.run(["clang", "-w", "-fobjc-arc", "-framework", "Foundation", f"{tmp}/t.m", "-o", f"{tmp}/t"], check=True)
     raise SystemExit(subprocess.run([f"{tmp}/t"]).returncode)

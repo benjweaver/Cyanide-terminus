@@ -126,6 +126,9 @@ extern NSString * const kSettingsDSMavericksDockGlassIconsOnly;
 extern NSString * const kSettingsDSMavericksDockLabels;
 extern NSString * const kSettingsDSMavericksDockClassicLabels;
 extern NSString * const kSettingsDSMavericksDockFont;
+// Icons mirrored in the shelf, and icons that jump when their app shows a banner.
+extern NSString * const kSettingsDSMavericksDockReflections;
+extern NSString * const kSettingsDSMavericksDockBounce;
 extern NSString * const kSettingsDSZeroWakeAnimation;
 extern NSString * const kSettingsDSZeroBacklightFade;
 extern NSString * const kSettingsDSDoubleTapToLock;
