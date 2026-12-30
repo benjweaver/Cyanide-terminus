@@ -748,6 +748,8 @@ static NSObject *settings_rc_lock(void);
 static BOOL settings_cleanup_in_progress(void);
 static BOOL settings_screen_awake_cached(void);
 static BOOL settings_screen_locked_cached(void);
+static BOOL settings_prepare_new_dock_locked(void);
+static void settings_follow_new_dock_locked(NSUserDefaults *d, BOOL hadShelf);
 static void settings_restart_gravity_motion_if_active(const char *reason);
 
 extern int  session_file_access_in_session(void);
@@ -1035,7 +1037,10 @@ static bool settings_stop_floatingdock_registered(BOOL springboardWillDie)
         floatingdock_forget_remote_state();
         return false;
     }
-    return floatingdock_stop_in_session();
+    BOOL hadShelf = settings_prepare_new_dock_locked();
+    bool ok = floatingdock_stop_in_session();
+    settings_follow_new_dock_locked(NSUserDefaults.standardUserDefaults, hadShelf);
+    return ok;
 }
 
 static bool settings_stop_lockedpreviews_registered(BOOL springboardWillDie)
@@ -4291,6 +4296,8 @@ void settings_destroy_springboard_remote_call(void)
     });
 }
 
+static BOOL settings_shelf_is_stored_locked(void);
+
 static bool settings_apply_sbc_from_defaults_locked(NSUserDefaults *d)
 {
     if (![d boolForKey:kSettingsSBCEnabled]) return false;
@@ -4308,7 +4315,7 @@ static bool settings_apply_sbc_from_defaults_locked(NSUserDefaults *d)
                                          [d boolForKey:kSettingsSBCAutoDockApp],
                                          [d stringForKey:kSettingsSBCDockAppBundleID].UTF8String);
     // Its shelf doesn't notice another number of icons by itself.
-    if (settings_tweak_is_applied(kSettingsDSMavericksDock)) mavericks_dock_update_in_session();
+    if (settings_shelf_is_stored_locked()) mavericks_dock_update_in_session();
     return ok;
 }
 
@@ -5099,6 +5106,16 @@ static const char *settings_dark_tweak_title(NSString *key)
     return [titles[key] ?: key UTF8String];
 }
 
+// The shelf of Mavericks Dock leaves with the labels that the Dock had before it.
+// Those of SBCustomizer can be newer: a run leaves them out while the shelf has its own.
+static void settings_restore_dock_labels_locked(NSUserDefaults *d)
+{
+    if ([d boolForKey:kSettingsSBCEnabled] && [d boolForKey:kSettingsSBCDockLabels] &&
+        ![d boolForKey:kSettingsSBCHideLabels] && settings_tweak_is_applied(kSettingsSBCEnabled)) {
+        sbcustomizer_set_dock_labels_in_session(true, true);
+    }
+}
+
 // SpringBoard session open. Returns NO when an undo did not finish.
 static BOOL settings_undo_disabled_dark_tweaks_locked(NSUserDefaults *d, NSSet<NSString *> *onlyKeys)
 {
@@ -5110,6 +5127,7 @@ static BOOL settings_undo_disabled_dark_tweaks_locked(NSUserDefaults *d, NSSet<N
         if (!darksword_tweak_undo_pending(tweak)) continue;
         bool ok = darksword_tweak_undo_in_session(tweak);
         if (ok) settings_mark_tweak_applied(key, NO);
+        if (ok && tweak == DSTweakMavericksDock) settings_restore_dock_labels_locked(d);
         allOK = allOK && ok;
         log_user("%s %s %s.\n", ok ? "[OK]" : "[WARN]", settings_dark_tweak_title(key),
                  ok ? "turned off" : "could not be turned off; a respring turns it off");
@@ -5132,6 +5150,21 @@ static MavericksDockOptions settings_mavericks_dock_options(NSUserDefaults *d)
         .reflections = [d boolForKey:kSettingsDSMavericksDockReflections],
         .bounce = [d boolForKey:kSettingsDSMavericksDockBounce],
     };
+}
+
+// Whether the running SpringBoard has a shelf. "Applied" doesn't say so: it is off
+// from the change of an option until the next run.
+static BOOL settings_shelf_is_stored_locked(void)
+{
+    return darksword_tweak_undo_pending(DSTweakMavericksDock) && mavericks_dock_is_installed_in_session();
+}
+
+static bool settings_apply_mavericks_dock_locked(NSUserDefaults *d)
+{
+    MavericksDockOptions options = settings_mavericks_dock_options(d);
+    bool ok = darksword_tweak_mavericks_dock_in_session(options);
+    if (!ok || !options.labels) settings_restore_dock_labels_locked(d);
+    return ok;
 }
 
 static NSString *settings_mavericks_dock_style_name(MavericksDockOptions options)
@@ -5159,7 +5192,7 @@ static SettingsDarkTweaksResult settings_apply_dark_tweaks_from_defaults_locked(
     BOOL hideDockBackground = on(kSettingsDSHideDockBackground);
     BOOL hidePageDots = on(kSettingsDSHidePageDots);
     BOOL mavericksDock = on(kSettingsDSMavericksDock) ||
-        (hideDockBackground && settings_tweak_is_applied(kSettingsDSMavericksDock));
+        (hideDockBackground && [d boolForKey:kSettingsDSMavericksDock] && settings_shelf_is_stored_locked());
     BOOL zeroWakeAnimation = on(kSettingsDSZeroWakeAnimation);
     BOOL zeroBacklightFade = on(kSettingsDSZeroBacklightFade);
     BOOL doubleTapToLock = on(kSettingsDSDoubleTapToLock);
@@ -5211,7 +5244,7 @@ static SettingsDarkTweaksResult settings_apply_dark_tweaks_from_defaults_locked(
     }
     if (mavericksDock) {
         result.any = true;
-        result.mavericksDock = darksword_tweak_mavericks_dock_in_session(settings_mavericks_dock_options(d));
+        result.mavericksDock = settings_apply_mavericks_dock_locked(d);
     }
     if (zeroWakeAnimation) {
         result.any = true;
@@ -5364,18 +5397,20 @@ static long long settings_read_lock_screen_duration(void)
 }
 
 // The iPad Dock replaces the usual one: it hides what holds the icons, which must
-// not be the shelf. Afterwards, the shelf needs to find the Dock again.
-static void settings_prepare_new_dock_locked(void)
+// not be the shelf. Afterwards, the shelf needs to find the Dock again. Returns
+// whether there was one.
+static BOOL settings_prepare_new_dock_locked(void)
 {
-    if (settings_tweak_is_applied(kSettingsDSMavericksDock)) mavericks_dock_remove_in_session();
+    if (!settings_shelf_is_stored_locked()) return NO;
+    mavericks_dock_remove_in_session();
+    return YES;
 }
 
-static void settings_follow_new_dock_locked(NSUserDefaults *d)
+static void settings_follow_new_dock_locked(NSUserDefaults *d, BOOL hadShelf)
 {
-    if (settings_tweak_is_applied(kSettingsDSMavericksDock)) {
-        settings_mark_tweak_applied(kSettingsDSMavericksDock,
-                                    darksword_tweak_mavericks_dock_in_session(settings_mavericks_dock_options(d)));
-    }
+    // One that was switched off since stays out. Its undo does the rest.
+    if (!hadShelf || ![d boolForKey:kSettingsDSMavericksDock]) return;
+    settings_mark_tweak_applied(kSettingsDSMavericksDock, settings_apply_mavericks_dock_locked(d));
 }
 
 static bool settings_apply_layout_extras_from_defaults_locked(NSUserDefaults *d)
@@ -5392,7 +5427,7 @@ static bool settings_apply_layout_extras_from_defaults_locked(NSUserDefaults *d)
     double homeScale = (hsPct > 0) ? (double)hsPct / 100.0 : 1.0;
     double dockScale = (dkPct > 0) ? (double)dkPct / 100.0 : 1.0;
     bool ok = darksword_layout_apply_in_session(exL, exR, exT, exB, dockExL, dockExR, homeScale, dockScale);
-    if (settings_tweak_is_applied(kSettingsDSMavericksDock)) mavericks_dock_update_in_session();
+    if (settings_shelf_is_stored_locked()) mavericks_dock_update_in_session();
     return ok;
 }
 
@@ -5401,7 +5436,7 @@ static bool settings_restore_layout_extras_locked(void)
     // Restore only SpringBoard's live state. The saved Layout Extras values
     // remain available if the user enables the feature again.
     bool ok = darksword_layout_restore_in_session();
-    if (settings_tweak_is_applied(kSettingsDSMavericksDock)) mavericks_dock_update_in_session();
+    if (settings_shelf_is_stored_locked()) mavericks_dock_update_in_session();
     return ok;
 }
 
@@ -10248,9 +10283,9 @@ static void settings_schedule_live_apply_for_key(NSString *key)
                     if (settings_cleanup_in_progress() ||
                         ![d boolForKey:kSettingsFloatingDockEnabled] ||
                         !g_springboard_rc_ready) return;
-                    settings_prepare_new_dock_locked();
+                    BOOL hadShelf = settings_prepare_new_dock_locked();
                     bool ok = floatingdock_apply_in_session();
-                    settings_follow_new_dock_locked(d);
+                    settings_follow_new_dock_locked(d, hadShelf);
                     settings_mark_tweak_applied(kSettingsFloatingDockEnabled,
                                                 ok && [d boolForKey:kSettingsFloatingDockEnabled]);
                     printf("[SETTINGS] live iPad Dock apply result=%d\n", ok);
@@ -10264,9 +10299,9 @@ static void settings_schedule_live_apply_for_key(NSString *key)
                 dispatch_async(dispatch_get_global_queue(0, 0), ^{
                     @synchronized (settings_rc_lock()) {
                         if (g_springboard_rc_ready && floatingdock_has_state()) {
-                            settings_prepare_new_dock_locked();
+                            BOOL hadShelf = settings_prepare_new_dock_locked();
                             floatingdock_stop_in_session();
-                            settings_follow_new_dock_locked(d);
+                            settings_follow_new_dock_locked(d, hadShelf);
                         }
                     }
                 });
@@ -11957,9 +11992,9 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                     }
                     if (runFloatingDock) {
                         settings_progress(&step, total, "Creating iPad Dock");
-                        settings_prepare_new_dock_locked();
+                        BOOL hadShelf = settings_prepare_new_dock_locked();
                         bool ok = floatingdock_apply_in_session();
-                        settings_follow_new_dock_locked(d);
+                        settings_follow_new_dock_locked(d, hadShelf);
                         settings_mark_tweak_applied(kSettingsFloatingDockEnabled,
                                                     ok && [d boolForKey:kSettingsFloatingDockEnabled]);
                         printf("[SETTINGS] iPad Dock result=%d\n", ok);
@@ -11968,9 +12003,9 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                                  ok ? "created" : "did not apply");
                         if (!ok) [runWarnings addObject:@"iPad Dock"];
                     } else if (!floatingDockEnabled && floatingdock_has_state()) {
-                        settings_prepare_new_dock_locked();
+                        BOOL hadShelf = settings_prepare_new_dock_locked();
                         floatingdock_stop_in_session();
-                        settings_follow_new_dock_locked(d);
+                        settings_follow_new_dock_locked(d, hadShelf);
                     }
 
                     if ((sessionLost = settings_run_session_lost_locked())) {
@@ -12219,8 +12254,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                     // stock bare dock without needing a respring.
                     // The shelf of Mavericks Dock can have labels of its own,
                     // which the off state here would take away.
-                    BOOL shelfHasLabels = settings_tweak_is_applied(kSettingsDSMavericksDock) &&
-                                          settings_mavericks_dock_options(d).labels;
+                    BOOL shelfHasLabels = settings_mavericks_dock_options(d).labels && settings_shelf_is_stored_locked();
                     if (setLabels && [d boolForKey:kSettingsSBCEnabled] && shelfHasLabels) {
                         settings_mark_tweak_applied(kSettingsSBCDockLabels, [d boolForKey:kSettingsSBCDockLabels]);
                     } else if (setLabels && [d boolForKey:kSettingsSBCEnabled]) {

@@ -87,9 +87,8 @@ getFlip = @NSExpression expressionWithFormat: 'TERNARY(onLeft==1,-1,1)'
 +lamps getLampY = @NSExpression expressionWithFormat: 'TERNARY(flat==0&&row.frame.origin.y+row.bounds.#size.height*1.5>base,base+deep+1.5,row.frame.origin.y+row.bounds.#size.height+4)'
 +bounce it:p = app notificationDispatcher
 +bounce banners = it bannerDestination
-+bounce comfort = @AXSettings sharedInstance
 +bounce memo = @NSMutableDictionary new
-+bounce isNew = @NSPredicate predicateWithFormat: 'note!=nil&&(past==nil||note!=past)'
++bounce isNew = @NSPredicate predicateWithFormat: 'note!=nil&&name!=nil&&(past==nil||note!=past)'
 +bounce isHit = @NSPredicate predicateWithFormat: 'icon.applicationBundleID==$name&&isEditing==0&&isDragging==0&&isShowingContextMenu==0'
 +bounce getRise = @NSExpression expressionWithFormat: 'min({36,icon.bounds.#size.height*0.54})*TERNARY(onLeft==1,1,-1)'
 +bounce getJumps = @NSExpression expressionWithFormat: '{0,rise,0,rise*0.44,0,rise*0.15,0}'
@@ -571,7 +570,8 @@ static NSString *const kMavericksDockEnd = @R"PROGRAM(
 +font hollow = @UIFontDescriptor fontDescriptorWithFontAttributes: looks
 +font fits = @NSPredicate predicateWithFormat: 'fontName=="NotoSansKannada-Bold"'
 +font places = 'SBIconLocationDock,SBIconLocationRoot,SBIconLocationRootWithWidgets,SBIconLocationFolder,SBIconLocationFloatingDock,SBIconLocationFloatingDockSuggestions,SBIconLocationTodayView,SBIconLocationStackConfiguration,SBIconLocationAppLibrary,SBIconLocationAppLibraryOverlay,SBIconLocationAppLibrarySearch,SBIconLocationAppLibraryCategoryPod,SBIconLocationAppLibraryCategoryPodAdditionalItems,SBIconLocationAppLibraryCategoryPodRecents,SBIconLocationAppLibraryCategoryPodSuggestions,SBIconLocationAppLibraryCategoryPodExpanded' componentsSeparatedByString: ','
-+font provider = manager1 listLayoutProvider
++font provider1 = manager1 listLayoutProvider
++font +second provider2 = manager2 listLayoutProvider
 
 # A layout keeps its label font and only makes one when it has none, so a font
 # put there is also used for icons and pages that SpringBoard loads later. The
@@ -592,10 +592,8 @@ static NSString *const kMavericksDockEnd = @R"PROGRAM(
 +font fonts setObject:forKey: font key0
 +font fonts setObject:forKey: font key1
 
-+font [setFonts]
-+font textSize = app preferredContentSizeCategory
-+font key0 = textSize stringByAppendingString: ':0'
-+font key1 = textSize stringByAppendingString: ':1'
+# The displays of a foldable iPhone have layouts of their own.
++font [setAll]
 +font queue = places objectEnumerator
 +font do setFont
 +font do setFont
@@ -613,6 +611,15 @@ static NSString *const kMavericksDockEnd = @R"PROGRAM(
 +font do setFont
 +font do setFont
 +font do setFont
+
++font [setFonts]
++font textSize = app preferredContentSizeCategory
++font key0 = textSize stringByAppendingString: ':0'
++font key1 = textSize stringByAppendingString: ':1'
++font provider = provider1 self
++font do setAll
++font +second provider = provider2 self
++font +second do setAll
 
 +font [clearFont]
 +font object = queue nextObject
@@ -620,7 +627,7 @@ static NSString *const kMavericksDockEnd = @R"PROGRAM(
 +font fonts = layout valueForKey: '_labelFonts'
 +font fonts removeAllObjects
 
-+font [clearFonts]
++font [clearAll]
 +font queue = places objectEnumerator
 +font do clearFont
 +font do clearFont
@@ -638,6 +645,12 @@ static NSString *const kMavericksDockEnd = @R"PROGRAM(
 +font do clearFont
 +font do clearFont
 +font do clearFont
+
++font [clearFonts]
++font provider = provider1 self
++font do clearAll
++font +second provider = provider2 self
++font +second do clearAll
 
 [update]
 do layout1
@@ -652,14 +665,13 @@ update! performSelector:withObject:afterDelay: :invoke nil 0.0
 update! performSelector:withObject:afterDelay: :invoke nil 0.6
 
 +bounce [ringAll]
-+bounce name = banners valueForKeyPath: '_presentedNotificationRequest.sectionIdentifier'
-+bounce names = @NSDictionary dictionaryWithObject:forKey: name 'name'
-+bounce wanted = isHit predicateWithSubstitutionVariables: names
++bounce wanted = isHit predicateWithSubstitutionVariables: memo
 +bounce do ring1
 +bounce +second do ring2
 
 +bounce [ringNew]
 +bounce memo setValue:forKey: note 'past'
++bounce comfort = @AXSettings sharedInstance
 +bounce yes = comfort reduceMotionEnabled
 +bounce ifStill = pick ringAll nothing
 +bounce do ifStill[yes]
@@ -668,6 +680,8 @@ update! performSelector:withObject:afterDelay: :invoke nil 0.6
 +bounce [ring]
 +bounce note = banners valueForKeyPath: '_presentedNotificationRequest.notificationIdentifier'
 +bounce memo setValue:forKey: note 'note'
++bounce name = banners valueForKeyPath: '_presentedNotificationRequest.sectionIdentifier'
++bounce memo setValue:forKey: name 'name'
 +bounce yes = isNew evaluateWithObject: memo
 +bounce ifNew = pick nothing ringNew
 +bounce do ifNew[yes]

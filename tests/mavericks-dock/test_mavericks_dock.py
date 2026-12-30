@@ -8,9 +8,11 @@ import program
 program.check_calls(CY / "tweaks")
 S, SH, M, H, P, D, DH = ((CY / f).read_text() for f in ("SettingsViewController.m", "SettingsViewController.h", "tweaks/darksword_tweaks.m", "tweaks/darksword_tweaks.h", "installer/PackageCatalog.m", "tweaks/mavericks_dock.m", "tweaks/mavericks_dock_program.h"))
 KEY = r"\bkSettingsDSMavericksDock\b"
-# The lists of a tweak that works, the two places where an option stands for its switch, the layout step that leaves
-# its labels alone, and what changes the Dock's icons (a count, a layout, Hide Dock Background, or another Dock).
-assert len(re.findall(KEY, S)) == S.count("kSettingsDSHideDockBackground") + 10
+# The lists of a tweak that works, the two places where an option stands for its switch, and the three where a shelf
+# that was taken out comes back only if its switch is still on.
+assert len(re.findall(KEY, S)) == S.count("kSettingsDSHideDockBackground") + 5
+# "Applied" is off after the change of an option, when the shelf is still there.
+assert not re.search(r"settings_tweak_is_applied\(" + KEY, S)
 assert "result.mavericksDock &&" in S and "settings_key_is_mavericks_dock_option(key)) switchKey = kSettingsDSMavericksDock;" in S
 assert S.count("settings_key_is_mavericks_dock_option(key)") == 3
 for option, value in (("Classic", "NO"), ("Dark", "NO"), ("DarkModeOnly", "NO"), ("DarkIconsOnly", "NO"), ("Glassy", "NO"), ("GlassIconsOnly", "NO"), ("Labels", "NO"), ("ClassicLabels", "YES"), ("Font", "NO"), ("Reflections", "YES"), ("Bounce", "YES")):
@@ -23,6 +25,10 @@ assert P.count("enabledKey:kSettingsDSMavericksDock\n") == 1 and "settingsSectio
 ids = [x.strip() for x in re.search(r"typedef enum \{([^}]*)DSTweakCount", H).group(1).split(",")]
 names = re.findall(r'@"(\w+)"', re.search(r"kDSTweakNames\[DSTweakCount\] = \{(.*?)\};", M, re.S).group(1))
 assert ids.index("DSTweakMavericksDock") == names.index("mavericks")
+# Whatever builds or stops the iPad Dock takes the shelf out first, and puts it back.
+for call in re.finditer(r"floatingdock_(apply|stop)_in_session\(\);", S):
+    assert "hadShelf = settings_prepare_new_dock_locked();" in S[call.start() - 120:call.start()], S[call.start() - 120:call.end()]
+    assert re.search(r"settings_follow_new_dock_locked\([^;]*, hadShelf\);", S[call.end():call.end() + 140])
 
 # --- The program ---
 shared, part, end = (program.text(DH, "kMavericksDock" + name) for name in ("Shared", "Part", "End"))
@@ -34,7 +40,22 @@ sections = program.check(shared + part.replace("~", "1") + part.replace("~", "2"
 # Nothing runs the program until it is whole, and what it listens to is given back before it is freed.
 assert list(sections)[-1] == "connect" and "do later" == sections["connect"][-1]
 program.in_order(sections, "off", "center removeObserver: later!", "do leave1", "do leave2", "removeObjectForKey:", ":removeAllObjects")
+# Both displays of a foldable iPhone get the font, and give it back.
+for name, each in (("setFonts", "do setAll"), ("clearFonts", "do clearAll")):
+    program.in_order(sections, name, "provider = provider1 self", each, "provider = provider2 self")
+    assert sections[name].count(each) == 2
+places = re.search(r"places = '([^']*)'", end).group(1).split(",")
+assert sections["setAll"].count("do setFont") == sections["clearAll"].count("do clearFont") == len(places)
+# A list or dictionary that gets nil ends SpringBoard. A banner without an app has to stop before the search for its icon.
+assert "dictionaryWithObject" not in shared + part + end
+program.in_order(sections, "ring", "setValue:forKey: name 'name'", "isNew evaluateWithObject: memo", "do ifNew[yes]")
+# The first one in a new SpringBoard is nil on a device, so it is never kept.
+assert "sharedInstance" not in " ".join(sections["setup"])
+program.in_order(sections, "ringNew", "comfort = @AXSettings sharedInstance", "yes = comfort reduceMotionEnabled")
+is_new = re.search(r"isNew = @NSPredicate predicateWithFormat: '([^']*)'", shared).group(1)
 install = D[D.index("bool mavericks_dock_install_in_session"):]
+for check in ("names = names && md_has_labels(screens[i].manager, place);", "font = font && md_keeps_fonts(screens[i].manager);", "options.bounce && md_has_banners()"):
+    assert install.index(check) < install.index("[compiler install:")
 assert install.index("mavericks_dock_remove_in_session()") < install.index("if (!MD_HAS(") < install.index("[compiler install:")
 assert "if (!ok && mavericks_dock_remove_in_session()) r_msg2_main(pool, \"removeAllObjects\"" in install
 
@@ -86,8 +107,79 @@ int main(void) {
     }
     puts("mavericks dock ok"); }
 """
+
+# --- What Cyanide does around it ---
+def settings_fn(sig):
+    i = S.index("\n" + sig + "\n"); return S[i:S.index("\n}\n", i) + 3]
+AROUND = r"""
+#import <Foundation/Foundation.h>
+#include <assert.h>
+#include <stdbool.h>
+OPTIONS
+typedef enum { DSTweakMavericksDock } DSTweak;
+#define KEY(name) static NSString *const name = @#name;
+KEY(kSettingsDSMavericksDock) KEY(kSettingsSBCEnabled) KEY(kSettingsSBCDockLabels) KEY(kSettingsSBCHideLabels)
+static NSMutableDictionary *on; static NSMutableSet *applied; static MavericksDockOptions options;
+static bool journal, stored, floating, shelfFloats, labels, fails;
+@interface Defaults : NSObject @end
+@implementation Defaults
++ (NSUserDefaults *)standardUserDefaults { return (id)[self new]; }
+- (BOOL)boolForKey:(NSString *)key { return [on[key] boolValue]; }
+@end
+#define NSUserDefaults Defaults
+BOOL settings_tweak_is_applied(NSString *key) { return [applied containsObject:key]; }
+void settings_mark_tweak_applied(NSString *key, BOOL yes) { if (yes) [applied addObject:key]; else [applied removeObject:key]; }
+MavericksDockOptions settings_mavericks_dock_options(id d) { return options; }
+bool darksword_tweak_undo_pending(DSTweak t) { return journal; }
+bool mavericks_dock_is_installed_in_session(void) { return stored; }
+bool mavericks_dock_remove_in_session(void) { if (stored) labels = false; stored = false; return true; }
+bool darksword_tweak_mavericks_dock_in_session(MavericksDockOptions o) {
+    mavericks_dock_remove_in_session(); journal = true; if (fails) return false; shelfFloats = floating; labels = labels || o.labels; return stored = true; }
+int sbcustomizer_set_dock_labels_in_session(bool show, bool force) { labels = show; return 1; }
+void floatingdock_forget_remote_state(void) {}
+bool floatingdock_stop_in_session(void) { assert(!stored); floating = false; return true; }
+static BOOL settings_prepare_new_dock_locked(void);
+static void settings_follow_new_dock_locked(NSUserDefaults *d, BOOL hadShelf);
+""".replace("OPTIONS", re.search(r"typedef struct \{.*?\} MavericksDockOptions;", (CY / "tweaks/mavericks_dock.h").read_text(), re.S).group(0))
+AROUND += "".join(settings_fn(sig) for sig in (
+    "static void settings_restore_dock_labels_locked(NSUserDefaults *d)", "static BOOL settings_shelf_is_stored_locked(void)",
+    "static bool settings_apply_mavericks_dock_locked(NSUserDefaults *d)", "static BOOL settings_prepare_new_dock_locked(void)",
+    "static void settings_follow_new_dock_locked(NSUserDefaults *d, BOOL hadShelf)", "static bool settings_stop_floatingdock_registered(BOOL springboardWillDie)"))
+AROUND += r"""
+static void start(void) {
+    on = [@{ kSettingsDSMavericksDock: @YES } mutableCopy]; applied = [NSMutableSet setWithObject:kSettingsDSMavericksDock];
+    options = (MavericksDockOptions){ 0 }; journal = stored = floating = shelfFloats = true; labels = fails = false; }
+int main(void) {
+    // The iPad Dock goes, and the shelf moves to the usual Dock: also when an option was changed since.
+    for (int changed = 0; changed < 2; changed++) {
+        start(); if (changed) [applied removeAllObjects];
+        assert(settings_stop_floatingdock_registered(NO) && !floating && stored && !shelfFloats && settings_tweak_is_applied(kSettingsDSMavericksDock));
+    }
+    start(); on[kSettingsDSMavericksDock] = @NO; assert(settings_stop_floatingdock_registered(NO) && !stored);      // switched off as well
+    start(); journal = stored = false; assert(settings_stop_floatingdock_registered(NO) && !stored);                // there was none
+    start(); fails = true; settings_stop_floatingdock_registered(NO); assert(!settings_tweak_is_applied(kSettingsDSMavericksDock));
+    // The Dock labels of SBCustomizer come back when the shelf's own go, but never if they are off, hidden, or not applied yet.
+    for (int i = 0; i < 5; i++) {
+        start(); on[kSettingsSBCEnabled] = @YES; on[kSettingsSBCDockLabels] = @(i != 1); on[kSettingsSBCHideLabels] = @(i == 2);
+        if (i != 3) [applied addObject:kSettingsSBCEnabled];
+        labels = true; options.labels = false; fails = i == 4;
+        assert(settings_apply_mavericks_dock_locked(NSUserDefaults.standardUserDefaults) == !fails && labels == (i == 0 || i == 4));
+    }
+    // A banner is new once, and only with an app.
+    NSPredicate *isNew = [NSPredicate predicateWithFormat:@"ISNEW"];
+    NSMutableDictionary *memo = [NSMutableDictionary new];
+    assert(![isNew evaluateWithObject:memo]);
+    [memo setValue:@"1" forKey:@"note"]; assert(![isNew evaluateWithObject:memo]);
+    [memo setValue:@"app" forKey:@"name"]; assert([isNew evaluateWithObject:memo]);
+    [memo setValue:@"1" forKey:@"past"]; assert(![isNew evaluateWithObject:memo]);
+    [memo setValue:@"2" forKey:@"note"]; assert([isNew evaluateWithObject:memo]);
+    [memo setValue:nil forKey:@"name"]; assert(![isNew evaluateWithObject:memo]);
+    puts("around the shelf ok"); }
+""".replace("ISNEW", is_new)
+
 code = fn("bool darksword_tweak_hide_dock_background_in_session(void)") + fn("bool darksword_tweak_mavericks_dock_in_session(MavericksDockOptions options)")
 with tempfile.TemporaryDirectory() as tmp:
-    pathlib.Path(tmp, "t.m").write_text(STUB + code + MAIN)
-    subprocess.run(["clang", "-w", "-fobjc-arc", "-framework", "Foundation", f"{tmp}/t.m", "-o", f"{tmp}/t"], check=True)
-    raise SystemExit(subprocess.run([f"{tmp}/t"]).returncode)
+    for name, source in (("around", AROUND), ("background", STUB + code + MAIN)):
+        pathlib.Path(tmp, name + ".m").write_text(source)
+        subprocess.run(["clang", "-w", "-fobjc-arc", "-framework", "Foundation", f"{tmp}/{name}.m", "-o", f"{tmp}/{name}"], check=True)
+        subprocess.run([f"{tmp}/{name}"], check=True)

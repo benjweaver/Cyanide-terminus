@@ -26,6 +26,8 @@ typedef struct {
 bool mavericks_dock_install_in_session(MavericksDockOptions options);
 // Fits an installed one to the Dock again, after Cyanide has changed its icons.
 bool mavericks_dock_update_in_session(void);
+// False also when SpringBoard doesn't answer.
+bool mavericks_dock_is_installed_in_session(void);
 // True when none is left.
 bool mavericks_dock_remove_in_session(void);
 

@@ -13,20 +13,33 @@ bool home_screens_has(const char *class, const char *selector)
     return object && (r_msg2(object, "instancesRespondToSelector:", r_sel(selector), 0, 0, 0) & 0xFF);
 }
 
-bool home_screens_run_off(const char *name)
+// False if SpringBoard doesn't answer. Nothing is 0.
+static bool stored(const char *name, uint64_t *section)
 {
     // Not r_msg2: see the character set in remote_program.m.
     uint64_t store = r_msg2_main(r_msg2_main(r_class("NSThread"), "mainThread", 0, 0, 0, 0), "threadDictionary", 0, 0, 0, 0);
     uint64_t key = r_nsstr_retained(name);
     bool ok = r_is_objc_ptr(store) && key;
-    uint64_t off = ok ? r_msg2_main(store, "objectForKey:", key, 0, 0, 0) : 0;
+    uint64_t object = ok ? r_msg2_main(store, "objectForKey:", key, 0, 0, 0) : 0;
     ok = ok && r_last_main_ok();
-    if (ok && r_is_objc_ptr(off)) {
-        r_perform_main(off, r_sel("invoke"), 0, true);
-        ok = r_last_call_ok();
-    }
+    *section = ok && r_is_objc_ptr(object) ? object : 0;
     r_release(key);
     return ok;
+}
+
+bool home_screens_has_stored(const char *name)
+{
+    uint64_t section = 0;
+    return stored(name, &section) && section;
+}
+
+bool home_screens_run_off(const char *name)
+{
+    uint64_t off = 0;
+    if (!stored(name, &off)) return false;
+    if (!off) return true;
+    r_perform_main(off, r_sel("invoke"), 0, true);
+    return r_last_call_ok();
 }
 
 // On iPad and on a foldable iPhone, the Dock is not in the Home Screen. Cyanide's

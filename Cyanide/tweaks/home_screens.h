@@ -20,8 +20,11 @@ int home_screens_find(HomeScreen screens[2]);
 // A missing method would end SpringBoard, so everything private is checked first.
 bool home_screens_has(const char *class, const char *selector);
 
-// Runs what a stored program left under this key in the main thread's dictionary:
-// its last section, which takes the program out. True when nothing is left.
+// A stored program leaves its last section, which takes the program out, under a
+// key in the main thread's dictionary.
+bool home_screens_has_stored(const char *key);
+
+// Runs what is under this key. True when nothing is left.
 bool home_screens_run_off(const char *key);
 
 #endif

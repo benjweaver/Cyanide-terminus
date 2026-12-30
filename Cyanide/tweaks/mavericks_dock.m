@@ -131,18 +131,50 @@ static bool md_find_dock(HomeScreen screen, uint64_t *icons)
     return r_is_objc_ptr(*icons) && r_last_main_ok();
 }
 
-// valueForKey: would end SpringBoard if a layout had no such dictionary.
-static bool md_keeps_fonts(uint64_t manager)
+// How this Home Screen lays out the icons in one of its places, or 0.
+static uint64_t md_layout(uint64_t manager, const char *place)
 {
-    if (!MD_HAS("SBHIconManager", "listLayoutProvider") ||
-        !MD_HAS("SBIconListGridLayout", "labelFontForContentSizeCategory:options:")) return false;
+    if (!MD_HAS("SBHIconManager", "listLayoutProvider")) return 0;
     uint64_t provider = r_msg2_main(manager, "listLayoutProvider", 0, 0, 0, 0);
-    uint64_t name = r_nsstr_retained("SBIconLocationDock");
+    uint64_t name = r_nsstr_retained(place);
     uint64_t layout = r_is_objc_ptr(provider) && name && r_responds_main(provider, "layoutForIconLocation:")
         ? r_msg2_main(provider, "layoutForIconLocation:", name, 0, 0, 0) : 0;
     r_release(name);
-    uint64_t fonts = r_is_objc_ptr(layout) ? r_ivar_value(layout, "_labelFonts") : 0;
+    return r_is_objc_ptr(layout) ? layout : 0;
+}
+
+// valueForKey: would end SpringBoard if a layout had no such dictionary.
+static bool md_keeps_fonts(uint64_t manager)
+{
+    uint64_t layout = md_layout(manager, "SBIconLocationDock");
+    uint64_t fonts = layout && r_responds_main(layout, "labelFontForContentSizeCategory:options:")
+        ? r_ivar_value(layout, "_labelFonts") : 0;
     return r_is_objc_ptr(fonts) && r_responds_main(fonts, "removeAllObjects");
+}
+
+// The program keeps this object, and a list can't keep nil.
+static bool md_has_labels(uint64_t manager, const char *place)
+{
+    uint64_t layout = md_layout(manager, place);
+    uint64_t labels = layout && r_responds_main(layout, "layoutConfiguration")
+        ? r_msg2_main(layout, "layoutConfiguration", 0, 0, 0, 0) : 0;
+    return r_is_objc_ptr(labels) && r_responds_main(labels, "setShowsLabels:") && r_responds_main(labels, "showsLabels");
+}
+
+// This one as well.
+static bool md_has_banners(void)
+{
+    if (!MD_HAS("SpringBoard", "notificationDispatcher") || !MD_HAS("SBNCNotificationDispatcher", "bannerDestination") ||
+        !MD_HAS("SBNotificationBannerDestination", "_presentedNotificationRequest") ||
+        !MD_HAS("NCNotificationRequest", "sectionIdentifier", "notificationIdentifier") ||
+        !MD_HAS("AXSettings", "reduceMotionEnabled")) return false;
+    uint64_t app = r_msg2_main(r_class("UIApplication"), "sharedApplication", 0, 0, 0, 0);
+    uint64_t dispatcher = r_is_objc_ptr(app) ? r_msg2_main(app, "notificationDispatcher", 0, 0, 0, 0) : 0;
+    uint64_t banners = r_is_objc_ptr(dispatcher) ? r_msg2_main(dispatcher, "bannerDestination", 0, 0, 0, 0) : 0;
+    // In a new SpringBoard, the first call gives nil on a device. The program makes
+    // its own when a banner arrives, where nil does no harm.
+    r_msg2_main(r_class("AXSettings"), "sharedInstance", 0, 0, 0, 0);
+    return r_is_objc_ptr(banners);
 }
 
 static NSString *md_switch(bool on)
@@ -175,6 +207,11 @@ static void md_add_conditions(NSMutableDictionary *settings, MavericksDockOption
 bool mavericks_dock_remove_in_session(void)
 {
     return home_screens_run_off(kMDKey);
+}
+
+bool mavericks_dock_is_installed_in_session(void)
+{
+    return home_screens_has_stored(kMDKey);
 }
 
 bool mavericks_dock_update_in_session(void)
@@ -217,17 +254,17 @@ bool mavericks_dock_install_in_session(MavericksDockOptions options)
     }
     bool portals = MD_HAS("_UIPortalView", "initWithSourceView:");
     bool mirror = options.reflections && portals;
-    bool names = options.labels && MD_HAS("SBHIconManager", "listLayoutProvider") &&
-        MD_HAS("SBIconListView", "setIconViewConfigurationOptions:", "iconViewConfigurationOptions") &&
-        MD_HAS("SBIconListGridLayoutConfiguration", "setShowsLabels:", "showsLabels");
-    bool font = options.font && md_keeps_fonts(screens[0].manager);
+    const char *place = floats ? "SBIconLocationFloatingDock" : "SBIconLocationDock";
+    bool names = options.labels &&
+        MD_HAS("SBIconListView", "setIconViewConfigurationOptions:", "iconViewConfigurationOptions");
+    bool font = options.font;
+    for (int i = 0; i < count; i++) {
+        names = names && md_has_labels(screens[i].manager, place);
+        font = font && md_keeps_fonts(screens[i].manager);
+    }
     bool lamps = !classic && MD_HAS("SBApplicationIcon", "application") && MD_HAS("SBApplication", "processState") &&
         MD_HAS("SBApplicationProcessState", "isRunning");
-    bool bounce = options.bounce && MD_HAS("SpringBoard", "notificationDispatcher") &&
-        MD_HAS("SBNCNotificationDispatcher", "bannerDestination") &&
-        MD_HAS("SBNotificationBannerDestination", "_presentedNotificationRequest") &&
-        MD_HAS("NCNotificationRequest", "sectionIdentifier", "notificationIdentifier") &&
-        MD_HAS("SBApplicationIcon", "applicationBundleID") && MD_HAS("AXSettings", "reduceMotionEnabled") &&
+    bool bounce = options.bounce && md_has_banners() && MD_HAS("SBApplicationIcon", "applicationBundleID") &&
         MD_HAS("SBIconView", "isEditing", "isDragging", "isShowingContextMenu");
 
     uint64_t pool = r_msg2(r_class("NSMutableArray"), "new", 0, 0, 0, 0);
@@ -263,7 +300,7 @@ bool mavericks_dock_install_in_session(MavericksDockOptions options)
         @"width": floats ? @"shelf.bounds.#size.width" : @"dock.bounds.#size.width",
         @"inset": floats || classic ? @"0" :
             @"max({0,min({8,(dock.bounds.#size.width-(icons.@max.layer.position.x-icons.@min.layer.position.x+row.bounds.#size.width))/2-12})})",
-        @"place": floats ? @"SBIconLocationFloatingDock" : @"SBIconLocationDock",
+        @"place": @(place),
     } mutableCopy];
     md_add_conditions(settings, options, looks);
     // White names can't be read on the pale shelf, so a dark copy covers them.
