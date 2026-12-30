@@ -15,7 +15,8 @@ bool home_screens_has(const char *class, const char *selector)
 
 bool home_screens_run_off(const char *name)
 {
-    uint64_t store = r_msg2(r_msg2(r_class("NSThread"), "mainThread", 0, 0, 0, 0), "threadDictionary", 0, 0, 0, 0);
+    // Not r_msg2: see the character set in remote_program.m.
+    uint64_t store = r_msg2_main(r_msg2_main(r_class("NSThread"), "mainThread", 0, 0, 0, 0), "threadDictionary", 0, 0, 0, 0);
     uint64_t key = r_nsstr_retained(name);
     bool ok = r_is_objc_ptr(store) && key;
     uint64_t off = ok ? r_msg2_main(store, "objectForKey:", key, 0, 0, 0) : 0;

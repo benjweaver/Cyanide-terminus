@@ -649,7 +649,11 @@ static NSString *rp_encoding(char type)
 
 - (bool)install:(NSString *)program settings:(NSDictionary<NSString *, NSString *> *)settings
 {
-    [self addObject:r_msg2(r_class("NSCharacterSet"), "whitespaceCharacterSet", 0, 0, 0, 0) named:@"spaces"];
+    // Objects with their own retain and release are autoreleased by a function
+    // that reads the code it returns to. After r_msg2 there is none: that read
+    // looks like the end of the call, and the result is junk. An invocation is
+    // a real caller.
+    [self addObject:r_msg2_main(r_class("NSCharacterSet"), "whitespaceCharacterSet", 0, 0, 0, 0) named:@"spaces"];
     [self addObject:r_msg2(r_class("NSArray"), "array", 0, 0, 0, 0) named:@"none"];
     [self addObject:r_msg2(r_class("NSExpression"), "expressionForEvaluatedObject", 0, 0, 0, 0) named:@"anything"];
     [self compile:kRPLoader settings:@{}];

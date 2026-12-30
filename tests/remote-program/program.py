@@ -1,6 +1,12 @@
 """Reads a stored program (see remote_program.h) and checks what would otherwise only fail in SpringBoard."""
 import re
 
+def check_calls(tweaks):
+    """These return junk after r_msg2: see the character set in remote_program.m."""
+    for name in ("remote_program.m", "home_screens.m"):
+        source = (tweaks / name).read_text()
+        assert not re.search(r'r_msg2\([^;]*"(whitespaceCharacterSet|mainThread|threadDictionary)"', source), name
+
 def text(header, name):
     return re.search(name + r' = @?R"PROGRAM\((.*?)\)PROGRAM"', header, re.S).group(1)
 

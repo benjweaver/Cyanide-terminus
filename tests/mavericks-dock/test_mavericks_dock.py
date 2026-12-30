@@ -5,6 +5,7 @@ TESTS = pathlib.Path(__file__).resolve().parents[1]
 CY = TESTS.parent / "Cyanide"
 sys.path.insert(0, str(TESTS / "remote-program"))
 import program
+program.check_calls(CY / "tweaks")
 S, SH, M, H, P, D, DH = ((CY / f).read_text() for f in ("SettingsViewController.m", "SettingsViewController.h", "tweaks/darksword_tweaks.m", "tweaks/darksword_tweaks.h", "installer/PackageCatalog.m", "tweaks/mavericks_dock.m", "tweaks/mavericks_dock_program.h"))
 KEY = r"\bkSettingsDSMavericksDock\b"
 # The lists of a tweak that works, the two places where an option stands for its switch, the layout step that leaves
