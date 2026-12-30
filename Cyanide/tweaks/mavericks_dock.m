@@ -30,10 +30,48 @@ static bool md_get_rect(uint64_t view, const char *selector, CGRect *out)
                                   NULL, 0, NULL, 0, NULL, 0, NULL, 0) && r_last_main_ok();
 }
 
-static bool md_set_rect(uint64_t view, const char *selector, CGRect rect)
+static bool md_frame_is(uint64_t view, CGRect frame, CGRect *now)
 {
-    r_msg2_main_raw(view, selector, &rect, sizeof(rect), NULL, 0, NULL, 0, NULL, 0);
-    return r_last_main_ok();
+    *now = CGRectNull;
+    return md_get_rect(view, "frame", now) &&
+           fabs(now->origin.x - frame.origin.x) < .5 && fabs(now->origin.y - frame.origin.y) < .5 &&
+           fabs(now->size.width - frame.size.width) < .5 && fabs(now->size.height - frame.size.height) < .5;
+}
+
+// iOS 27 ignores many new sizes while Cyanide holds SpringBoard's main thread,
+// and reports success (see ds_size_catcher_verified). On an iPhone 14 Pro Max
+// with 27.0.1 the shelf stayed 0x0, also when it was sent again at once. So the
+// frame is read back, and the main run loop gets a turn before the next try.
+static bool md_set_frame(uint64_t view, CGRect frame)
+{
+    static const struct { const char *name; unsigned before, after; bool byCenter; } ways[] = {
+        { "at once", 0, 0, false },
+        { "after a pause", 250, 0, false },
+        { "in the run loop", 0, 250, false },
+        { "by its center", 250, 0, true },
+        { "after a long pause", 1500, 0, false },
+    };
+    CGRect now = CGRectNull;
+    for (size_t i = 0; i < sizeof(ways) / sizeof(ways[0]); i++) {
+        if (remote_call_duo_session_lost(NULL)) return false;
+        if (ways[i].before) remote_call_run_main_loop(ways[i].before);
+        if (ways[i].after) {
+            r_msg2_main_raw_async(view, "setFrame:", &frame, sizeof(frame), NULL, 0, NULL, 0, NULL, 0);
+            remote_call_run_main_loop(ways[i].after);
+        } else if (ways[i].byCenter) {
+            CGRect size = { CGPointZero, frame.size };
+            CGPoint center = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
+            r_msg2_main_raw(view, "setBounds:", &size, sizeof(size), NULL, 0, NULL, 0, NULL, 0);
+            r_msg2_main_raw(view, "setCenter:", &center, sizeof(center), NULL, 0, NULL, 0, NULL, 0);
+        } else {
+            r_msg2_main_raw(view, "setFrame:", &frame, sizeof(frame), NULL, 0, NULL, 0, NULL, 0);
+        }
+        bool taken = md_frame_is(view, frame, &now);
+        printf("[MAVERICKS] frame %s %s: %s\n", NSStringFromCGRect(frame).UTF8String, ways[i].name,
+               taken ? "taken" : NSStringFromCGRect(now).UTF8String);
+        if (taken) return true;
+    }
+    return false;
 }
 
 // view's bounds in the coordinates of target.
@@ -51,7 +89,7 @@ static uint64_t md_new_view(const char *className, CGRect frame)
 {
     uint64_t view = r_msg2_main(r_class(className), "new", 0, 0, 0, 0);
     if (!r_last_main_ok() || !r_is_objc_ptr(view)) return 0;
-    if (md_set_rect(view, "setFrame:", frame)) return view;
+    if (md_set_frame(view, frame)) return view;
     r_msg2_main(view, "release", 0, 0, 0, 0);
     return 0;
 }
@@ -59,6 +97,21 @@ static uint64_t md_new_view(const char *className, CGRect frame)
 static void md_release(uint64_t object)
 {
     if (r_is_objc_ptr(object)) r_msg2_main(object, "release", 0, 0, 0, 0);
+}
+
+// A live copy of source. It gets its source when it is made: on an iPhone 14 Pro
+// Max with 27.0.1, setSourceView: before the portal was on screen left it empty.
+static uint64_t md_new_portal(uint64_t source, CGRect frame)
+{
+    uint64_t portal = r_msg2_main(r_class("_UIPortalView"), "alloc", 0, 0, 0, 0);
+    if (!r_last_main_ok() || !r_is_objc_ptr(portal)) return 0;
+    if (r_responds_main(portal, "initWithSourceView:")) {
+        portal = r_msg2_main(portal, "initWithSourceView:", source, 0, 0, 0);
+        if (!r_last_main_ok() || !r_is_objc_ptr(portal)) return 0;
+        if (md_set_frame(portal, frame)) return portal;
+    }
+    md_release(portal);
+    return 0;
 }
 
 // The picture travels as a PNG: a few kilobytes instead of a full bitmap.
@@ -151,8 +204,8 @@ static bool md_add_reflections(uint64_t dock, uint64_t icons, CGRect list, CGRec
     // Its bounds match the source, and it is turned over at the icons' base.
     CGRect turned = CGRectMake(CGRectGetMinX(list) - CGRectGetMinX(strip),
                                CGRectGetMinY(strip) - CGRectGetMaxY(list), list.size.width, list.size.height);
-    uint64_t portal = fade ? md_new_view("_UIPortalView", turned) : 0;
-    bool ok = portal && r_responds_main(portal, "setSourceView:");
+    uint64_t portal = fade ? md_new_portal(icons, turned) : 0;
+    bool ok = portal != 0;
     if (ok) {
         CGAffineTransform flip = CGAffineTransformMakeScale(1, -1);
         r_msg2_main(clip, "setTag:", kMDReflectionTag, 0, 0, 0);
@@ -160,7 +213,6 @@ static bool md_add_reflections(uint64_t dock, uint64_t icons, CGRect list, CGRec
         r_msg2_main(clip, "setAccessibilityElementsHidden:", 1, 0, 0, 0);
         r_msg2_main(clip, "setClipsToBounds:", 1, 0, 0, 0);
         r_msg2_main(clip, "setMaskView:", fade, 0, 0, 0);
-        r_msg2_main(portal, "setSourceView:", icons, 0, 0, 0);
         r_msg2_main_raw(portal, "setTransform:", &flip, sizeof(flip), NULL, 0, NULL, 0, NULL, 0);
         r_msg2_main(clip, "addSubview:", portal, 0, 0, 0);
         // In front of the icons: a portal that comes before its source in the

@@ -1107,7 +1107,12 @@ bool darksword_tweak_mavericks_dock_in_session(bool classic)
     darksword_journal_begin(DSTweakMavericksDock);
     // Before the change, so an interrupted one can still be undone.
     ds_journal_record(@"x", 1, 0, 0, 0, 0, 0);
-    return ds_set_dock_background_hidden(true) && mavericks_dock_show_shelf(dock, icons, classic);
+    if (ds_set_dock_background_hidden(true) && mavericks_dock_show_shelf(dock, icons, classic)) return true;
+    // Not a bare Dock instead of a shelf.
+    bool back = darksword_tweak_undo_in_session(DSTweakMavericksDock);
+    log_user("[MAVERICKS] The shelf could not be drawn.%s\n",
+             back ? " The Dock is as it was." : " Respring to get the Dock's background back.");
+    return false;
 }
 
 // Takes the shelf away, and brings the background back unless Hide Dock
