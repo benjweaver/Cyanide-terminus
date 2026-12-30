@@ -534,7 +534,7 @@ static const NSInteger kSecCarrierAlias     = SectionCarrierAlias;
                 Package *shelf = [[Package alloc] initWithIdentifier:@"dev.benjweaver.mavericksdock.cyanide"
                                                                 name:@"Mavericks Dock"
                                                     shortDescription:@"A reflective glass shelf for the Dock"
-                                                     longDescription:@"Replaces the bar behind the Dock icons with the angled glass shelf of OS X Mavericks, or the darker one of iOS 6, and reflects the icons in it. Choose the style in its settings.\n\nThis is the shelf of Mavericks Dock by Ben Weaver. The original's running lights, app labels and bouncing icons need a jailbreak and are not included. Needs at least one icon in the Dock. Turn it off to bring the bar back; a respring also does."
+                                                     longDescription:@"Replaces the bar behind the Dock icons with the angled glass shelf of OS X Mavericks, or the darker one of iOS 6, and reflects the icons in it. The Mavericks shelf can be dark, always or in dark mode only. Both can show the apps' names, and all app names can use the font of iOS 6. Choose in its settings.\n\nThis is the shelf of Mavericks Dock by Ben Weaver. The original's running lights and bouncing icons need a jailbreak and are not included. Needs at least one icon in the Dock. Turn it off to bring the bar back; a respring also does."
                                                              version:@"1.0"
                                                               author:@"Ben Weaver"
                                                             category:@"SpringBoard"

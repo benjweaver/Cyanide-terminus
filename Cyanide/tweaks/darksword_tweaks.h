@@ -7,6 +7,7 @@
 
 #import <stdbool.h>
 #import <stdint.h>
+#import "mavericks_dock.h"
 
 bool darksword_tweak_disable_app_library_in_session(void);
 bool darksword_tweak_disable_icon_fly_in_in_session(void);
@@ -28,7 +29,7 @@ bool darksword_tweak_hide_new_app_dots_in_session(void);
 bool darksword_tweak_hide_dock_background_in_session(void);
 // A Mavericks (or, with classic, iOS 6) shelf in place of the dock's background,
 // until the next respring. Takes the background away the same way.
-bool darksword_tweak_mavericks_dock_in_session(bool classic);
+bool darksword_tweak_mavericks_dock_in_session(MavericksDockOptions options);
 // No page dots on the Home Screen, until the next respring. Only the dots: the
 // control around them stays, because the Search button's tap goes through it.
 bool darksword_tweak_hide_page_dots_in_session(void);

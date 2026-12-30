@@ -497,6 +497,11 @@ NSString * const kSettingsDSHideDockBackground = @"DSHideDockBackground";
 NSString * const kSettingsDSHidePageDots = @"DSHidePageDots";
 NSString * const kSettingsDSMavericksDock = @"DSMavericksDock";
 NSString * const kSettingsDSMavericksDockClassic = @"DSMavericksDockClassic";
+NSString * const kSettingsDSMavericksDockDark = @"DSMavericksDockDark";
+NSString * const kSettingsDSMavericksDockDarkModeOnly = @"DSMavericksDockDarkModeOnly";
+NSString * const kSettingsDSMavericksDockLabels = @"DSMavericksDockLabels";
+NSString * const kSettingsDSMavericksDockClassicLabels = @"DSMavericksDockClassicLabels";
+NSString * const kSettingsDSMavericksDockFont = @"DSMavericksDockFont";
 NSString * const kSettingsDSZeroWakeAnimation = @"DSZeroWakeAnimation";
 NSString * const kSettingsDSZeroBacklightFade = @"DSZeroBacklightFade";
 NSString * const kSettingsDSDoubleTapToLock   = @"DSDoubleTapToLock";
@@ -5076,6 +5081,18 @@ static BOOL settings_undo_disabled_dark_tweaks_locked(NSUserDefaults *d, NSSet<N
     return allOK;
 }
 
+static MavericksDockOptions settings_mavericks_dock_options(NSUserDefaults *d)
+{
+    bool classic = [d boolForKey:kSettingsDSMavericksDockClassic];
+    return (MavericksDockOptions){
+        .classic = classic,
+        .dark = [d boolForKey:kSettingsDSMavericksDockDark],
+        .followsMode = [d boolForKey:kSettingsDSMavericksDockDarkModeOnly],
+        .labels = [d boolForKey:classic ? kSettingsDSMavericksDockClassicLabels : kSettingsDSMavericksDockLabels],
+        .font = [d boolForKey:kSettingsDSMavericksDockFont],
+    };
+}
+
 static SettingsDarkTweaksResult settings_apply_dark_tweaks_from_defaults_locked(NSUserDefaults *d,
                                                                                 NSSet<NSString *> *onlyKeys)
 {
@@ -5143,7 +5160,7 @@ static SettingsDarkTweaksResult settings_apply_dark_tweaks_from_defaults_locked(
     }
     if (mavericksDock) {
         result.any = true;
-        result.mavericksDock = darksword_tweak_mavericks_dock_in_session([d boolForKey:kSettingsDSMavericksDockClassic]);
+        result.mavericksDock = darksword_tweak_mavericks_dock_in_session(settings_mavericks_dock_options(d));
     }
     if (zeroWakeAnimation) {
         result.any = true;
@@ -9279,6 +9296,16 @@ static BOOL settings_key_is_sbc_configuration(NSString *key)
            [key isEqualToString:kSettingsSBCDockAppBundleID];
 }
 
+static BOOL settings_key_is_mavericks_dock_option(NSString *key)
+{
+    return [key isEqualToString:kSettingsDSMavericksDockClassic] ||
+           [key isEqualToString:kSettingsDSMavericksDockDark] ||
+           [key isEqualToString:kSettingsDSMavericksDockDarkModeOnly] ||
+           [key isEqualToString:kSettingsDSMavericksDockLabels] ||
+           [key isEqualToString:kSettingsDSMavericksDockClassicLabels] ||
+           [key isEqualToString:kSettingsDSMavericksDockFont];
+}
+
 static void settings_note_package_configuration_changed(NSString *key)
 {
     if (settings_key_is_sbc_configuration(key)) {
@@ -9290,8 +9317,8 @@ static void settings_note_package_configuration_changed(NSString *key)
         log_user("[SBCUSTOMIZER] Settings changed — layout apply is pending.\n");
         settings_notify_package_queue_changed_async();
     }
-    if ([key isEqualToString:kSettingsDSMavericksDockClassic]) {
-        // The other shelf still has to be drawn.
+    if (settings_key_is_mavericks_dock_option(key)) {
+        // The shelf still has to be drawn again.
         settings_mark_tweak_applied(kSettingsDSMavericksDock, NO);
         settings_notify_package_queue_changed_async();
     }
@@ -9820,7 +9847,7 @@ static BOOL settings_key_is_dark_tweak(NSString *key)
            [key isEqualToString:kSettingsDSHideDockBackground] ||
            [key isEqualToString:kSettingsDSHidePageDots] ||
            [key isEqualToString:kSettingsDSMavericksDock] ||
-           [key isEqualToString:kSettingsDSMavericksDockClassic] ||
+           settings_key_is_mavericks_dock_option(key) ||
            [key isEqualToString:kSettingsDSZeroWakeAnimation] ||
            [key isEqualToString:kSettingsDSZeroBacklightFade] ||
            [key isEqualToString:kSettingsDSDoubleTapToLock] ||
@@ -10296,7 +10323,7 @@ static void settings_schedule_live_apply_for_key(NSString *key)
         // Just this switch, not every DarkSword tweak.
         NSString *switchKey = [key isEqualToString:kSettingsDSDragCoefficientValue]
             ? kSettingsDSDragCoefficientEnabled : key;
-        if ([key isEqualToString:kSettingsDSMavericksDockClassic]) switchKey = kSettingsDSMavericksDock;
+        if (settings_key_is_mavericks_dock_option(key)) switchKey = kSettingsDSMavericksDock;
         NSSet<NSString *> *onlyKeys = [NSSet setWithObject:switchKey];
         if (![d boolForKey:switchKey]) {
             dispatch_async(dispatch_get_global_queue(0, 0), ^{
@@ -10485,6 +10512,11 @@ void settings_register_defaults(void)
         kSettingsDSHidePageDots: @NO,
         kSettingsDSMavericksDock: @NO,
         kSettingsDSMavericksDockClassic: @NO,
+        kSettingsDSMavericksDockDark: @NO,
+        kSettingsDSMavericksDockDarkModeOnly: @NO,
+        kSettingsDSMavericksDockLabels: @NO,
+        kSettingsDSMavericksDockClassicLabels: @YES,
+        kSettingsDSMavericksDockFont: @NO,
         kSettingsDSZeroWakeAnimation: @NO,
         kSettingsDSZeroBacklightFade: @NO,
         kSettingsDSDoubleTapToLock:   @NO,
@@ -12020,7 +12052,13 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                     // point where every view that will exist is there. Applied
                     // in both directions so turning it back off restores the
                     // stock bare dock without needing a respring.
-                    if (setLabels && [d boolForKey:kSettingsSBCEnabled]) {
+                    // The shelf of Mavericks Dock can have labels of its own,
+                    // which the off state here would take away.
+                    BOOL shelfHasLabels = settings_tweak_is_applied(kSettingsDSMavericksDock) &&
+                                          settings_mavericks_dock_options(d).labels;
+                    if (setLabels && [d boolForKey:kSettingsSBCEnabled] && shelfHasLabels) {
+                        settings_mark_tweak_applied(kSettingsSBCDockLabels, [d boolForKey:kSettingsSBCDockLabels]);
+                    } else if (setLabels && [d boolForKey:kSettingsSBCEnabled]) {
                         BOOL wantDockLabels = [d boolForKey:kSettingsSBCDockLabels];
                         BOOL hidingLabels = [d boolForKey:kSettingsSBCHideLabels];
                         // Hide icon labels wins, on every version. iOS 17 leaves no
@@ -17410,6 +17448,26 @@ static NSUInteger settings_tab_index_for_title(UITabBarController *tab, NSString
            @"key": kSettingsDSMavericksDockClassic,
            @"title": @"iOS 6 Style",
            @"subtitle": @"The darker shelf of iOS 6 instead of the pale one of OS X Mavericks." },
+        @{ @"kind": @"toggle",
+           @"key": kSettingsDSMavericksDockDark,
+           @"title": @"Dark Mavericks Shelf",
+           @"subtitle": @"Dark glass for the Mavericks shelf. The iOS 6 one is always dark." },
+        @{ @"kind": @"toggle",
+           @"key": kSettingsDSMavericksDockDarkModeOnly,
+           @"title": @"Dark Only in Dark Mode",
+           @"subtitle": @"Lets the dark Mavericks shelf turn pale in light mode. It follows the system by itself." },
+        @{ @"kind": @"toggle",
+           @"key": kSettingsDSMavericksDockLabels,
+           @"title": @"Mavericks Dock Labels",
+           @"subtitle": @"App names on the Mavericks shelf." },
+        @{ @"kind": @"toggle",
+           @"key": kSettingsDSMavericksDockClassicLabels,
+           @"title": @"iOS 6 Dock Labels",
+           @"subtitle": @"App names on the iOS 6 shelf." },
+        @{ @"kind": @"toggle",
+           @"key": kSettingsDSMavericksDockFont,
+           @"title": @"iOS 6 Font for All Icons",
+           @"subtitle": @"Helvetica Neue Bold for every app name: Home Screen, folders, App Library and Dock." },
     ];
 }
 
@@ -18035,7 +18093,11 @@ static const NSInteger kPasscodePreviewRow = 1;
         [out addObject:@{@"title": @"Coefficient", @"value": [NSString stringWithFormat:@"%.2f", v]}];
     } else if (section == SectionMavericksDock) {
         [out addObject:@{@"title": @"Style",
-                         @"value": [d boolForKey:kSettingsDSMavericksDockClassic] ? @"iOS 6" : @"Mavericks"}];
+                         @"value": [d boolForKey:kSettingsDSMavericksDockClassic] ? @"iOS 6"
+                             : ![d boolForKey:kSettingsDSMavericksDockDark] ? @"Mavericks"
+                             : [d boolForKey:kSettingsDSMavericksDockDarkModeOnly] ? @"Mavericks, follows light and dark" : @"Dark Mavericks"}];
+        [out addObject:@{@"title": @"App name font",
+                         @"value": [d boolForKey:kSettingsDSMavericksDockFont] ? @"iOS 6" : @"System"}];
     } else if (section == SectionLockScreenDuration) {
         [out addObject:@{@"title": @"Duration",
                          @"value": [NSString stringWithFormat:@"%llds", settings_lock_duration_value(d)]}];
@@ -18451,7 +18513,7 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
         return @"Overrides _UIAnimationDragCoefficient in SpringBoard. Type the raw coefficient: 1.00 = stock, 0.50 = 2× faster, 0.25 = 4× faster, minimum 0.01. Originally from kolbicz/DarkSword-Tweaks.";
     }
     if (s == SectionMavericksDock) {
-        return @"The glass shelf of Mavericks Dock by Ben Weaver, with reflections of the Dock icons. Running lights, app labels and bouncing icons need a jailbreak and are not included.";
+        return @"The glass shelf of Mavericks Dock by Ben Weaver, with reflections of the Dock icons. Apply again after changing the text size. Running lights and bouncing icons need a jailbreak and are not included.";
     }
     if (s == SectionLockScreenDuration) {
         return @"Extends the lock screen's own dim-then-sleep timer (separate from Settings > Auto-Lock) so you get more time to read notifications. Type the exact seconds, then tap Apply — it writes the SpringBoard preference SBMinimumLockscreenIdleTime (a global floor) and offers a respring to apply it. Like OTA Updates it is a manual action; the value persists across respring and reboot. Tap Remove to restore stock. Run the chain at least once first so kernel access is active.";

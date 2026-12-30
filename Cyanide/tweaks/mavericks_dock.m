@@ -6,8 +6,9 @@
 //  possible here, so Cyanide draws the glass itself and sends SpringBoard the
 //  finished picture. The reflections are one flipped portal of the icon list:
 //  the render server keeps it current when icons move, so nothing has to run
-//  in SpringBoard afterwards. Running lights, labels and bounces need hooks
-//  and are left out.
+//  in SpringBoard afterwards. The app names are SpringBoard's own labels,
+//  switched on for the Dock. Running lights and bounces need hooks and are left
+//  out.
 //
 
 #import "mavericks_dock.h"
@@ -20,6 +21,8 @@
 
 static const uint64_t kMDShelfTag = 0x4D41564B;        // "MAVK"
 static const uint64_t kMDReflectionTag = 0x4D41564C;
+static const uint64_t kMDLabelsTag = 0x4D41564D;       // on the glass whose labels are on
+static const uint64_t kMDInkTag = 0x4D41564E;
 enum { kMDMaxIcons = 16, kMDMaxImageBytes = 1 << 20, kMDWriteChunk = 0x4000 };
 
 #pragma mark - Remote helpers
@@ -115,7 +118,7 @@ static uint64_t md_new_portal(uint64_t source, CGRect frame)
 }
 
 // The picture travels as a PNG: a few kilobytes instead of a full bitmap.
-static uint64_t md_new_image_view(UIImage *image, CGRect frame)
+static uint64_t md_new_image(UIImage *image)
 {
     NSData *png = UIImagePNGRepresentation(image);
     if (!png.length || png.length > kMDMaxImageBytes) return 0;
@@ -138,7 +141,34 @@ static uint64_t md_new_image_view(UIImage *image, CGRect frame)
                                   &scale, sizeof(scale), NULL, 0, NULL, 0);
     }
     md_release(data);
-    if (!r_is_objc_ptr(picture)) return 0;
+    return r_is_objc_ptr(picture) ? picture : 0;
+}
+
+// One picture for light and one for dark mode. An image view that shows it
+// changes with the system by itself. Takes over both.
+static uint64_t md_new_image_for_modes(uint64_t light, uint64_t dark)
+{
+    uint64_t asset = light && dark ? r_msg2(r_class("UIImageAsset"), "new", 0, 0, 0, 0) : 0;
+    uint64_t picture = 0;
+    if (r_is_objc_ptr(asset)) {
+        const uint64_t images[] = { light, dark };
+        for (int style = 2; style >= 1; style--) {
+            uint64_t traits = r_msg2(r_class("UITraitCollection"), "traitCollectionWithUserInterfaceStyle:", style, 0, 0, 0);
+            r_msg2(asset, "registerImage:withTraitCollection:", images[style - 1], traits, 0, 0);
+            if (style == 1) picture = r_msg2(asset, "imageWithTraitCollection:", traits, 0, 0, 0);
+        }
+        picture = r_is_objc_ptr(picture) ? r_msg2(picture, "retain", 0, 0, 0, 0) : 0;
+        md_release(asset);
+    }
+    md_release(light);
+    md_release(dark);
+    return picture;
+}
+
+// Takes over picture.
+static uint64_t md_new_image_view(uint64_t picture, CGRect frame)
+{
+    if (!picture) return 0;
     uint64_t view = md_new_view("UIImageView", frame);
     if (view) {
         r_msg2_main(view, "setImage:", picture, 0, 0, 0);
@@ -174,6 +204,215 @@ static UIImage *md_fade_image(CGFloat height, CGFloat strength)
     });
 }
 
+#pragma mark - Labels
+
+// In the options that a list of icons gives its icon views.
+static const uint64_t kMDNoLabelArea = 1 << 1;
+
+static uint64_t md_follow(uint64_t object, const char *const *path, int count)
+{
+    for (int i = 0; i < count; i++) {
+        if (!r_is_objc_ptr(object) || !r_responds_main(object, path[i])) return 0;
+        object = r_msg2_main(object, path[i], 0, 0, 0, 0);
+        if (!r_last_main_ok()) return 0;
+    }
+    return r_is_objc_ptr(object) ? object : 0;
+}
+
+// SpringBoard's layout for a kind of place that shows icons.
+static uint64_t md_layout(uint64_t provider, const char *place)
+{
+    uint64_t name = r_nsstr_retained(place);
+    if (!name) return 0;
+    uint64_t layout = r_msg2_main(provider, "layoutForIconLocation:", name, 0, 0, 0);
+    r_release(name);
+    return r_last_main_ok() && r_is_objc_ptr(layout) ? layout : 0;
+}
+
+static uint64_t md_layout_provider(void)
+{
+    const char *const path[] = { "sharedInstance", "iconManager", "listLayoutProvider" };
+    uint64_t provider = md_follow(r_class("SBIconController"), path, 3);
+    return provider && r_responds_main(provider, "layoutForIconLocation:") ? provider : 0;
+}
+
+// Every icon draws its label again when the text size changes, on all pages.
+static void md_redraw_labels(void)
+{
+    const char *const path[] = { "sharedApplication" };
+    uint64_t app = md_follow(r_class("UIApplication"), path, 1);
+    uint64_t center = r_msg2(r_class("NSNotificationCenter"), "defaultCenter", 0, 0, 0, 0);
+    uint64_t name = r_nsstr_retained("UIContentSizeCategoryDidChangeNotification");
+    if (app && r_is_objc_ptr(center) && name) {
+        r_msg2_main(center, "postNotificationName:object:", name, app, 0, 0);
+    }
+    r_release(name);
+}
+
+typedef enum { MDLabelsFailed, MDLabelsUnchanged, MDLabelsChanged } MDLabels;
+
+// The names under the Dock's icons. They belong to the icon views, so they move
+// with them. Unchanged when something else has already switched them on.
+static MDLabels md_set_dock_labels(uint64_t provider, uint64_t icons, bool on)
+{
+    const char *const path[] = { "layoutConfiguration" };
+    uint64_t setup = provider ? md_follow(md_layout(provider, "SBIconLocationDock"), path, 1) : 0;
+    if (!setup || !r_responds_main(setup, "setShowsLabels:") ||
+        !r_responds_main(icons, "setIconViewConfigurationOptions:")) return MDLabelsFailed;
+    uint64_t options = r_msg2_main(icons, "iconViewConfigurationOptions", 0, 0, 0, 0);
+    if (!r_last_main_ok()) return MDLabelsFailed;
+    if (on == !(options & kMDNoLabelArea)) return MDLabelsUnchanged;
+    r_msg2_main(setup, "setShowsLabels:", on, 0, 0, 0);
+    if (!r_last_main_ok()) return MDLabelsFailed;
+    r_msg2_main(icons, "setIconViewConfigurationOptions:",
+                on ? options & ~kMDNoLabelArea : options | kMDNoLabelArea, 0, 0, 0);
+    return r_last_main_ok() ? MDLabelsChanged : MDLabelsFailed;
+}
+
+// The label fonts a layout has made so far, by text size.
+static uint64_t md_label_fonts(uint64_t layout)
+{
+    uint64_t fonts = layout ? r_ivar_value(layout, "_labelFonts") : 0;
+    return r_is_objc_ptr(fonts) && r_responds_main(fonts, "addEntriesFromDictionary:") ? fonts : 0;
+}
+
+static const char *const kMDFont = "HelveticaNeue-Bold";
+static const char *const kMDEmptyFont = "NotoSansKannada-Bold";
+
+static uint64_t md_new_dictionary(int count, const char *const *keys, const uint64_t *values)
+{
+    uint64_t dictionary = r_msg2(r_class("NSMutableDictionary"), "new", 0, 0, 0, 0);
+    for (int i = 0; r_is_objc_ptr(dictionary) && i < count; i++) {
+        uint64_t key = r_nsstr_retained(keys[i]);
+        if (key && r_is_objc_ptr(values[i])) r_msg2(dictionary, "setObject:forKey:", values[i], key, 0, 0);
+        r_release(key);
+    }
+    return r_is_objc_ptr(dictionary) ? dictionary : 0;
+}
+
+static uint64_t md_font(int count, const char *const *keys, const uint64_t *values, double size)
+{
+    uint64_t attributes = md_new_dictionary(count, keys, values);
+    uint64_t descriptor = attributes ? r_msg2(r_class("UIFontDescriptor"), "fontDescriptorWithFontAttributes:",
+                                              attributes, 0, 0, 0) : 0;
+    uint64_t font = r_is_objc_ptr(descriptor)
+        ? r_msg2_main_raw(r_class("UIFont"), "fontWithDescriptor:size:", &descriptor, sizeof(descriptor),
+                          &size, sizeof(size), NULL, 0, NULL, 0) : 0;
+    r_release(attributes);
+    return r_is_objc_ptr(font) ? font : 0;
+}
+
+static bool md_font_is(uint64_t font, const char *name)
+{
+    char now[64] = "";
+    if (r_is_objc_ptr(font)) r_read_nsstring(r_msg2(font, "fontName", 0, 0, 0, 0), now, sizeof(now));
+    return !strcmp(now, name);
+}
+
+// Helvetica Neue Bold. SpringBoard centers a label's shadow as if the font had
+// even margins for tall scripts, and this one's put the shadow 3 points too high.
+// Noto Sans Kannada has even ones. So this is that font without any characters,
+// and all of them come from Helvetica Neue, its fallback.
+static uint64_t md_label_font(double size)
+{
+    static const char *const keys[] = {
+        "NSFontNameAttribute", "NSCTFontCascadeListAttribute", "NSCTFontCharacterSetAttribute",
+    };
+    uint64_t name = r_nsstr_retained(kMDFont), emptyName = r_nsstr_retained(kMDEmptyFont), none = r_nsstr_retained("");
+    uint64_t real = md_font(1, keys, &name, size), font = 0;
+    if (real) {
+        uint64_t descriptor = r_msg2(real, "fontDescriptor", 0, 0, 0, 0);
+        const uint64_t values[] = {
+            emptyName, r_msg2(r_class("NSArray"), "arrayWithObject:", descriptor, 0, 0, 0),
+            r_msg2(r_class("NSCharacterSet"), "characterSetWithCharactersInString:", none, 0, 0, 0),
+        };
+        font = md_font(3, keys, values, size);
+    }
+    r_release(name);
+    r_release(emptyName);
+    r_release(none);
+    return md_font_is(font, kMDEmptyFont) ? font : real;
+}
+
+// That font in the size of stock, for both keys. Owned by the caller.
+static uint64_t md_new_font_entries(uint64_t stock, const uint64_t keys[2])
+{
+    double size = 0;
+    if (!r_msg2_main_struct_ret(stock, "pointSize", &size, sizeof(size), NULL, 0, NULL, 0, NULL, 0, NULL, 0) ||
+        !r_last_main_ok() || !(size > 0)) return 0;
+    uint64_t font = md_label_font(size);
+    uint64_t entries = font ? r_msg2(r_class("NSMutableDictionary"), "new", 0, 0, 0, 0) : 0;
+    if (!r_is_objc_ptr(entries)) return 0;
+    for (int i = 0; i < 2; i++) r_msg2(entries, "setObject:forKey:", font, keys[i], 0, 0);
+    return entries;
+}
+
+// The iOS 6 font for the names of all icons, or their own font back. A layout
+// keeps its label font and only makes one when it has none, so a font put there
+// is also used for icons and pages that SpringBoard loads later.
+static MDLabels md_set_icon_font(uint64_t provider, bool on)
+{
+    static const char *const places[] = {
+        "SBIconLocationDock", "SBIconLocationRoot", "SBIconLocationRootWithWidgets", "SBIconLocationFolder",
+        "SBIconLocationFloatingDock", "SBIconLocationFloatingDockSuggestions", "SBIconLocationTodayView",
+        "SBIconLocationStackConfiguration", "SBIconLocationAppLibrary", "SBIconLocationAppLibraryOverlay",
+        "SBIconLocationAppLibrarySearch", "SBIconLocationAppLibraryCategoryPod",
+        "SBIconLocationAppLibraryCategoryPodAdditionalItems", "SBIconLocationAppLibraryCategoryPodRecents",
+        "SBIconLocationAppLibraryCategoryPodSuggestions", "SBIconLocationAppLibraryCategoryPodExpanded",
+    };
+    enum { kPlaces = sizeof(places) / sizeof(places[0]) };
+    const char *const path[] = { "sharedApplication", "preferredContentSizeCategory" };
+    uint64_t size = md_follow(r_class("UIApplication"), path, 2);
+    uint64_t dock = provider ? md_layout(provider, places[0]) : 0, dockFonts = md_label_fonts(dock);
+    if (!size || !dockFonts || !r_responds_main(dock, "labelFontForContentSizeCategory:options:")) return MDLabelsFailed;
+
+    // The second one is for Bold Text in Accessibility.
+    uint64_t keys[2] = { 0, 0 };
+    for (int i = 0; i < 2; i++) {
+        uint64_t end = r_nsstr_retained(i ? ":1" : ":0");
+        uint64_t key = end ? r_msg2(size, "stringByAppendingString:", end, 0, 0, 0) : 0;
+        if (r_is_objc_ptr(key)) keys[i] = r_msg2(key, "retain", 0, 0, 0, 0);
+        r_release(end);
+    }
+    bool ok = keys[0] && keys[1];
+    if (ok && !on) {
+        uint64_t font = r_msg2_main(dockFonts, "objectForKey:", keys[0], 0, 0, 0);
+        if (!md_font_is(font, kMDFont) && !md_font_is(font, kMDEmptyFont)) {
+            r_release(keys[0]);
+            r_release(keys[1]);
+            return MDLabelsUnchanged;
+        }
+    }
+    struct { uint64_t stock, entries; } made[4] = {{ 0 }};      // most places share one size
+    int count = 0;
+    for (int i = 0; ok && i < kPlaces; i++) {
+        uint64_t layout = i ? md_layout(provider, places[i]) : dock;
+        uint64_t fonts = i ? md_label_fonts(layout) : dockFonts;
+        if (!fonts) continue;
+        if (!on) {
+            r_msg2_main(fonts, "removeAllObjects", 0, 0, 0, 0);
+            ok = r_last_main_ok();
+            continue;
+        }
+        uint64_t stock = r_msg2_main(layout, "labelFontForContentSizeCategory:options:", size, 0, 0, 0);
+        int known = 0;
+        while (known < count && made[known].stock != stock) known++;
+        if (known == count) {
+            if (count == 4 || !r_is_objc_ptr(stock)) continue;
+            uint64_t entries = md_new_font_entries(stock, keys);
+            if (!entries) { ok = false; break; }
+            made[count].stock = stock;
+            made[count++].entries = entries;
+        }
+        r_msg2_main(fonts, "addEntriesFromDictionary:", made[known].entries, 0, 0, 0);
+        ok = r_last_main_ok();
+    }
+    for (int i = 0; i < count; i++) r_release(made[i].entries);
+    r_release(keys[0]);
+    r_release(keys[1]);
+    return ok ? MDLabelsChanged : MDLabelsFailed;
+}
+
 #pragma mark - Shelf
 
 // The row the icon pictures make in dock, without their badges.
@@ -199,7 +438,7 @@ static bool md_add_reflections(uint64_t dock, uint64_t icons, CGRect list, CGRec
 {
     CGSize size = strip.size;
     uint64_t clip = md_new_view("UIView", strip);
-    uint64_t fade = clip ? md_new_image_view(md_fade_image(size.height, strength),
+    uint64_t fade = clip ? md_new_image_view(md_new_image(md_fade_image(size.height, strength)),
                                              CGRectMake(0, 0, size.width, size.height)) : 0;
     // Its bounds match the source, and it is turned over at the icons' base.
     CGRect turned = CGRectMake(CGRectGetMinX(list) - CGRectGetMinX(strip),
@@ -226,10 +465,92 @@ static bool md_add_reflections(uint64_t dock, uint64_t icons, CGRect list, CGRec
     return ok;
 }
 
+// Leaves the bright parts of what it is applied to, in black.
+static uint64_t md_dark_filters(void)
+{
+    // Rows: red, green, blue, and alpha, which becomes alpha + red - 1.
+    const float matrix[20] = { [15] = 1, [18] = 1, [19] = -1 };
+    uint64_t bytes = r_dlsym_call(R_TIMEOUT, "malloc", sizeof(matrix), 0, 0, 0, 0, 0, 0, 0);
+    uint64_t type = r_alloc_str("{CAColorMatrix=ffffffffffffffffffff}");
+    uint64_t value = 0, filters = 0;
+    if (bytes && type && remote_write(bytes, matrix, sizeof(matrix))) {
+        value = r_msg2(r_class("NSValue"), "valueWithBytes:objCType:", bytes, type, 0, 0);
+    }
+    if (bytes) r_free(bytes);
+    if (type) r_free(type);
+    uint64_t name = r_nsstr_retained("colorMatrix"), key = r_nsstr_retained("inputColorMatrix");
+    uint64_t filter = name && key && r_is_objc_ptr(value) ? r_msg2(r_class("CAFilter"), "filterWithType:", name, 0, 0, 0) : 0;
+    if (r_is_objc_ptr(filter)) {
+        r_msg2(filter, "setValue:forKey:", value, key, 0, 0);
+        filters = r_msg2(r_class("NSArray"), "arrayWithObject:", filter, 0, 0, 0);
+    }
+    r_release(name);
+    r_release(key);
+    return r_is_objc_ptr(filters) ? filters : 0;
+}
+
+// SpringBoard's labels are white with a dark shadow, which can't be read on the
+// pale shelf. This covers the ones in strip with a dark copy that follows them.
+static bool md_add_dark_labels(uint64_t dock, uint64_t icons, CGRect list, CGRect strip, bool lightModeOnly)
+{
+    CGRect inside = CGRectMake(0, 0, strip.size.width, strip.size.height);
+    uint64_t filters = md_dark_filters();
+    uint64_t ink = filters ? md_new_view("UIView", strip) : 0;
+    uint64_t portal = ink ? md_new_portal(icons, CGRectOffset(list, -strip.origin.x, -strip.origin.y)) : 0;
+    bool ok = portal != 0;
+    if (ok) {
+        r_msg2_main(ink, "setTag:", kMDInkTag, 0, 0, 0);
+        r_msg2_main(ink, "setUserInteractionEnabled:", 0, 0, 0, 0);
+        r_msg2_main(ink, "setAccessibilityElementsHidden:", 1, 0, 0, 0);
+        r_msg2_main(ink, "setClipsToBounds:", 1, 0, 0, 0);
+        r_msg2_main(r_msg2_main(ink, "layer", 0, 0, 0, 0), "setFilters:", filters, 0, 0, 0);
+        ok = r_last_main_ok();
+        r_msg2_main(ink, "addSubview:", portal, 0, 0, 0);
+    }
+    if (ok && lightModeOnly) {
+        // What is below this only stays where it is opaque: not in dark mode.
+        CGSize dot = CGSizeMake(1, 1);
+        uint64_t gate = md_new_image_view(md_new_image_for_modes(
+            md_new_image(md_draw(dot, ^(CGContextRef context) { CGContextFillRect(context, CGRectMake(0, 0, 1, 1)); })),
+            md_new_image(md_draw(dot, ^(CGContextRef context) { (void)context; }))), inside);
+        uint64_t mode = r_nsstr_retained("destIn");
+        ok = gate && mode;
+        if (ok) {
+            r_msg2_main(r_msg2_main(gate, "layer", 0, 0, 0, 0), "setCompositingFilter:", mode, 0, 0, 0);
+            ok = r_last_main_ok();
+            r_msg2_main(ink, "addSubview:", gate, 0, 0, 0);
+        }
+        r_release(mode);
+        md_release(gate);
+    }
+    if (ok) {
+        // In front of the icons, like the reflections.
+        r_msg2_main(dock, "addSubview:", ink, 0, 0, 0);
+        ok = r_last_main_ok();
+    }
+    md_release(portal);
+    md_release(ink);
+    return ok;
+}
+
+// Before the shelf goes: its glass knows whether the Dock's labels are on for it.
+static void md_restore_labels(uint64_t dock)
+{
+    uint64_t provider = md_layout_provider();
+    if (!provider) return;
+    MDLabels font = md_set_icon_font(provider, false), labels = MDLabelsUnchanged;
+    if (r_is_objc_ptr(r_msg2_main(dock, "viewWithTag:", kMDLabelsTag, 0, 0, 0))) {
+        labels = md_set_dock_labels(provider, r_msg2_main(dock, "dockListView", 0, 0, 0, 0), false);
+    }
+    if (font == MDLabelsChanged || labels == MDLabelsChanged) md_redraw_labels();
+    printf("[MAVERICKS] labels put back: dock=%d font=%d\n", labels, font);
+}
+
 bool mavericks_dock_remove_shelf(uint64_t dock)
 {
-    const uint64_t tags[] = { kMDReflectionTag, kMDShelfTag };
-    for (int i = 0; i < 2; i++) {
+    md_restore_labels(dock);
+    const uint64_t tags[] = { kMDInkTag, kMDReflectionTag, kMDShelfTag };
+    for (int i = 0; i < 3; i++) {
         uint64_t view = r_msg2_main(dock, "viewWithTag:", tags[i], 0, 0, 0);
         if (!r_last_main_ok()) return false;
         if (!r_is_objc_ptr(view)) continue;
@@ -239,8 +560,10 @@ bool mavericks_dock_remove_shelf(uint64_t dock)
     return true;
 }
 
-bool mavericks_dock_show_shelf(uint64_t dock, uint64_t icons, bool classic)
+bool mavericks_dock_show_shelf(uint64_t dock, uint64_t icons, MavericksDockOptions options)
 {
+    const bool classic = options.classic, followsMode = options.dark && options.followsMode && !classic;
+    const bool pale = !classic && (!options.dark || followsMode);
     if (!mavericks_dock_remove_shelf(dock)) return false;
     CGRect bounds = CGRectZero, row = CGRectNull, list = CGRectZero;
     if (!md_get_rect(dock, "bounds", &bounds) || !md_rect_in_view(icons, dock, &list)) return false;
@@ -268,13 +591,16 @@ bool mavericks_dock_show_shelf(uint64_t dock, uint64_t icons, bool classic)
     r_msg2_main(shelf, "setAccessibilityElementsHidden:", 1, 0, 0, 0);
 
     CGRect inside = CGRectMake(0, 0, frame.size.width, frame.size.height);
-    uint64_t glass = md_new_image_view(md_draw(inside.size, ^(CGContextRef context) {
-        MDGlass(context, inside, classic);
-    }), inside);
+    uint64_t (^newGlass)(MDStyle) = ^(MDStyle style) {
+        return md_new_image(md_draw(inside.size, ^(CGContextRef context) { MDGlass(context, inside, style); }));
+    };
+    uint64_t glass = md_new_image_view(
+        followsMode ? md_new_image_for_modes(newGlass(MDStyleMavericks), newGlass(MDStyleDarkMavericks))
+                    : newGlass(classic ? MDStyleClassic : options.dark ? MDStyleDarkMavericks : MDStyleMavericks), inside);
     bool ok = glass != 0;
     if (ok) {
         r_msg2_main(shelf, "addSubview:", glass, 0, 0, 0);
-        md_release(glass);
+        md_release(glass);      // the shelf has it now
         // Behind the icons, whichever view holds them.
         r_msg2_main(dock, "insertSubview:atIndex:", shelf, 0, 0, 0);
         ok = r_last_main_ok() && r_msg2_main(shelf, "superview", 0, 0, 0, 0) == dock;
@@ -285,8 +611,26 @@ bool mavericks_dock_show_shelf(uint64_t dock, uint64_t icons, bool classic)
     if (ok && !md_add_reflections(dock, icons, list, strip, classic ? .24 : .32)) {
         log_user("[MAVERICKS] The shelf is there, but this iOS version can't show its reflections.\n");
     }
+    // Best effort too. A strip lower than this has no room for text.
+    if (ok && (options.labels || options.font)) {
+        uint64_t provider = md_layout_provider();
+        MDLabels dockLabels = MDLabelsUnchanged, iconFont = MDLabelsUnchanged;
+        if (options.font) iconFont = md_set_icon_font(provider, true);
+        // First the dark copy: white names on the pale shelf would be worse than none.
+        if (options.labels && strip.size.height >= 15) {
+            // Over the front edge too, which some scripts' lower marks reach.
+            strip.size.height += 3;
+            bool readable = !pale || md_add_dark_labels(dock, icons, list, strip, followsMode);
+            dockLabels = readable ? md_set_dock_labels(provider, icons, true) : MDLabelsFailed;
+        }
+        if (dockLabels == MDLabelsChanged) r_msg2_main(glass, "setTag:", kMDLabelsTag, 0, 0, 0);
+        if (iconFont == MDLabelsChanged || dockLabels == MDLabelsChanged) md_redraw_labels();
+        if (dockLabels == MDLabelsFailed) log_user("[MAVERICKS] This iOS version can't show the Dock's app labels.\n");
+        if (iconFont == MDLabelsFailed) log_user("[MAVERICKS] This iOS version can't change the font of the app labels.\n");
+        printf("[MAVERICKS] labels: dock=%d font=%d\n", dockLabels, iconFont);
+    }
     md_release(shelf);
-    printf("[MAVERICKS] shelf classic=%d frame=%s row=%s ok=%d\n", classic,
+    printf("[MAVERICKS] shelf classic=%d dark=%d mode=%d frame=%s row=%s ok=%d\n", classic, options.dark, followsMode,
            NSStringFromCGRect(frame).UTF8String, NSStringFromCGRect(row).UTF8String, ok);
     return ok;
 }
