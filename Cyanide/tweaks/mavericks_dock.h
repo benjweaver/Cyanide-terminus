@@ -13,6 +13,9 @@ typedef struct {
     bool classic;       // the dark iOS 6 shelf instead of the Mavericks one
     bool dark;          // a dark Mavericks shelf
     bool followsMode;   // dark in dark mode only
+    bool followsIcons;  // dark with dark icons only, whatever the mode
+    bool glassy;        // a glassy Mavericks shelf in the color of tinted icons
+    bool glassOnly;     // glassy with clear and tinted icons only
     bool labels;        // the apps' names on the shelf
     bool font;          // the names of all icons in the font of iOS 6
 } MavericksDockOptions;

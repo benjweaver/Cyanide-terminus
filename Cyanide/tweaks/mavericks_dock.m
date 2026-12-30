@@ -144,27 +144,6 @@ static uint64_t md_new_image(UIImage *image)
     return r_is_objc_ptr(picture) ? picture : 0;
 }
 
-// One picture for light and one for dark mode. An image view that shows it
-// changes with the system by itself. Takes over both.
-static uint64_t md_new_image_for_modes(uint64_t light, uint64_t dark)
-{
-    uint64_t asset = light && dark ? r_msg2(r_class("UIImageAsset"), "new", 0, 0, 0, 0) : 0;
-    uint64_t picture = 0;
-    if (r_is_objc_ptr(asset)) {
-        const uint64_t images[] = { light, dark };
-        for (int style = 2; style >= 1; style--) {
-            uint64_t traits = r_msg2(r_class("UITraitCollection"), "traitCollectionWithUserInterfaceStyle:", style, 0, 0, 0);
-            r_msg2(asset, "registerImage:withTraitCollection:", images[style - 1], traits, 0, 0);
-            if (style == 1) picture = r_msg2(asset, "imageWithTraitCollection:", traits, 0, 0, 0);
-        }
-        picture = r_is_objc_ptr(picture) ? r_msg2(picture, "retain", 0, 0, 0, 0) : 0;
-        md_release(asset);
-    }
-    md_release(light);
-    md_release(dark);
-    return picture;
-}
-
 // Takes over picture.
 static uint64_t md_new_image_view(uint64_t picture, CGRect frame)
 {
@@ -491,9 +470,8 @@ static uint64_t md_dark_filters(void)
 
 // SpringBoard's labels are white with a dark shadow, which can't be read on the
 // pale shelf. This covers the ones in strip with a dark copy that follows them.
-static bool md_add_dark_labels(uint64_t dock, uint64_t icons, CGRect list, CGRect strip, bool lightModeOnly)
+static uint64_t md_new_dark_labels(uint64_t dock, uint64_t icons, CGRect list, CGRect strip)
 {
-    CGRect inside = CGRectMake(0, 0, strip.size.width, strip.size.height);
     uint64_t filters = md_dark_filters();
     uint64_t ink = filters ? md_new_view("UIView", strip) : 0;
     uint64_t portal = ink ? md_new_portal(icons, CGRectOffset(list, -strip.origin.x, -strip.origin.y)) : 0;
@@ -507,29 +485,157 @@ static bool md_add_dark_labels(uint64_t dock, uint64_t icons, CGRect list, CGRec
         ok = r_last_main_ok();
         r_msg2_main(ink, "addSubview:", portal, 0, 0, 0);
     }
-    if (ok && lightModeOnly) {
-        // What is below this only stays where it is opaque: not in dark mode.
-        CGSize dot = CGSizeMake(1, 1);
-        uint64_t gate = md_new_image_view(md_new_image_for_modes(
-            md_new_image(md_draw(dot, ^(CGContextRef context) { CGContextFillRect(context, CGRectMake(0, 0, 1, 1)); })),
-            md_new_image(md_draw(dot, ^(CGContextRef context) { (void)context; }))), inside);
-        uint64_t mode = r_nsstr_retained("destIn");
-        ok = gate && mode;
-        if (ok) {
-            r_msg2_main(r_msg2_main(gate, "layer", 0, 0, 0, 0), "setCompositingFilter:", mode, 0, 0, 0);
-            ok = r_last_main_ok();
-            r_msg2_main(ink, "addSubview:", gate, 0, 0, 0);
-        }
-        r_release(mode);
-        md_release(gate);
-    }
     if (ok) {
         // In front of the icons, like the reflections.
         r_msg2_main(dock, "addSubview:", ink, 0, 0, 0);
         ok = r_last_main_ok();
     }
     md_release(portal);
+    if (ok) return ink;
     md_release(ink);
+    return 0;
+}
+
+#pragma mark - Following the icons and the system
+
+enum { kMDMaxGlasses = 3 };
+
+// Conditions for NSPredicate. "home" is the Home Screen's icon manager, and
+// "glass" is one of the shelf's pictures, which knows the system's mode.
+static NSString *const kMDGlassIcons = @"home.iconImageAppearance.hasGlass == 1";
+static NSString *const kMDTintedIcons = @"home.iconImageAppearance.hasTintColor == 1";
+static NSString *const kMDDarkIcons = @"home.iconImageAppearance.dark == 1";
+static NSString *const kMDDarkMode = @"glass.traitCollection.userInterfaceStyle == 2";
+
+// The glasses the shelf can have, and when each one shows: where those before it
+// don't. The last one has no condition of its own.
+static int md_glasses(MavericksDockOptions options, MDStyle styles[kMDMaxGlasses], NSString *__strong conditions[kMDMaxGlasses])
+{
+    NSString *const never = @"FALSEPREDICATE", *const always = @"TRUEPREDICATE";
+    NSString *glassy = !options.glassy ? never : options.glassOnly ? kMDGlassIcons : always;
+    NSString *dark = !options.dark ? never : options.followsIcons ? kMDDarkIcons : options.followsMode ? kMDDarkMode : always;
+    if (options.classic) {
+        styles[0] = MDStyleClassic;
+        conditions[0] = always;
+        return 1;
+    }
+    const MDStyle candidates[] = { MDStyleGlassy, MDStyleDarkMavericks, MDStyleMavericks };
+    NSString *const wanted[] = { glassy, dark, always };
+    NSString *before = always;
+    int count = 0;
+    for (int i = 0; i < kMDMaxGlasses; i++) {
+        if (wanted[i] == never) continue;
+        styles[count] = candidates[i];
+        conditions[count++] = [NSString stringWithFormat:@"%@ AND %@", before, wanted[i]];
+        if (wanted[i] == always) break;
+        before = [NSString stringWithFormat:@"%@ AND NOT %@", before, wanted[i]];
+    }
+    return count;
+}
+
+// A call to run later, with its target. arg is its only argument, or the first.
+static uint64_t md_new_call(uint64_t target, const char *selector, uint64_t arg)
+{
+    uint64_t call = r_is_objc_ptr(target) ? r_invocation_retained(target, selector, &arg, sizeof(arg)) : 0;
+    if (r_is_objc_ptr(call)) r_msg2(call, "setTarget:", target, 0, 0, 0);
+    return r_is_objc_ptr(call) ? call : 0;
+}
+
+// Adds call to list, which owns it and its arguments from now on.
+static bool md_hand_over(uint64_t list, uint64_t call)
+{
+    if (!call) return false;
+    r_msg2(call, "retainArguments", 0, 0, 0, 0);
+    r_msg2(list, "addObject:", call, 0, 0, 0);
+    bool ok = r_last_call_ok();
+    r_release(call);
+    return ok;
+}
+
+// Adds both to list, with the answer of ask as the argument of use. Takes over
+// both. answer is the memory it goes through, with the number 2 behind it.
+static bool md_add_pair(uint64_t list, uint64_t answer, uint64_t ask, uint64_t use)
+{
+    uint64_t read = md_new_call(ask, "getReturnValue:", answer);
+    uint64_t pass = md_new_call(use, "setArgument:atIndex:", answer);
+    if (pass) r_msg2(pass, "setArgument:atIndex:", answer + sizeof(uint64_t), 3, 0, 0);
+    const uint64_t calls[] = { ask, read, pass, use };
+    bool ok = true;
+    for (int i = 0; i < 4; i++) ok = md_hand_over(list, calls[i]) && ok;
+    return ok;
+}
+
+static bool md_set_known(uint64_t known, const char *name, uint64_t object)
+{
+    uint64_t key = r_is_objc_ptr(object) ? r_nsstr_retained(name) : 0;
+    if (!key) return false;
+    r_msg2(known, "setObject:forKey:", object, key, 0, 0);
+    bool ok = r_last_call_ok();
+    r_release(key);
+    return ok;
+}
+
+// Shows each view on its condition only, from now on and with nothing of Cyanide
+// left running: UIKit runs a list of prepared calls whenever the system's mode or
+// the style of the icons changes. They go with the shelf. tint, if any, takes the
+// color of the icons.
+static bool md_follow_changes(uint64_t shelf, int count, const uint64_t views[], NSString *const conditions[], uint64_t tint)
+{
+    const char *const path[] = { "sharedInstance", "iconManager", "iconImageAppearance" };
+    uint64_t manager = md_follow(r_class("SBIconController"), path, 2);
+    uint64_t look = md_follow(r_class("SBIconController"), path, 3);
+    uint64_t traitClasses[] = { r_class("UITraitUserInterfaceStyle"), r_class("SBSUITraitHomeScreenIconStyle") };
+    // The conditions read these, and one that isn't there would be an exception.
+    if (!look || !r_responds_main(look, "isDark") || !r_responds_main(look, "hasGlass") ||
+        !r_responds_main(look, "hasTintColor") || !r_responds_main(look, "tintColor") ||
+        !r_is_objc_ptr(traitClasses[0]) || !r_is_objc_ptr(traitClasses[1]) ||
+        !r_responds_main(shelf, "registerForTraitChanges:withTarget:action:")) return false;
+
+    uint64_t known = r_msg2(r_class("NSMutableDictionary"), "new", 0, 0, 0, 0);
+    uint64_t list = r_msg2(r_class("NSMutableArray"), "new", 0, 0, 0, 0);
+    uint64_t traits = r_msg2(r_class("NSMutableArray"), "new", 0, 0, 0, 0);
+    // The answer to a condition, the place it goes in setHidden:, and zeros.
+    const uint64_t words[] = { 0, 2, 0 };
+    uint64_t room = r_msg2(r_class("NSMutableData"), "alloc", 0, 0, 0, 0);
+    if (r_is_objc_ptr(room)) room = r_msg2(room, "initWithLength:", sizeof(words), 0, 0, 0);
+    uint64_t answer = r_is_objc_ptr(room) ? r_msg2(room, "mutableBytes", 0, 0, 0, 0) : 0;
+    bool ok = r_is_objc_ptr(known) && r_is_objc_ptr(list) && r_is_objc_ptr(traits) && answer &&
+        remote_write(answer, words, sizeof(words)) &&
+        md_set_known(known, "home", manager) && md_set_known(known, "glass", views[0]) && md_set_known(known, "room", room);
+    for (int i = 0; ok && i < 2; i++) {
+        r_msg2(traits, "addObject:", traitClasses[i], 0, 0, 0);
+        ok = r_last_call_ok();
+    }
+    for (int i = 0; ok && i < count; i++) {
+        uint64_t text = r_nsstr_retained([NSString stringWithFormat:@"NOT (%@)", conditions[i]].UTF8String);
+        uint64_t predicate = text ? r_msg2(r_class("NSPredicate"), "predicateWithFormat:", text, 0, 0, 0) : 0;
+        ok = md_add_pair(list, answer, md_new_call(predicate, "evaluateWithObject:", known), md_new_call(views[i], "setHidden:", 0));
+        r_release(text);
+    }
+    if (ok && tint) {
+        uint64_t path = r_nsstr_retained("home.iconImageAppearance.tintColor");
+        ok = md_add_pair(list, answer, path ? md_new_call(known, "valueForKeyPath:", path) : 0, md_new_call(tint, "setTintColor:", 0));
+        r_release(path);
+    }
+    uint64_t update = ok ? md_new_call(list, "makeObjectsPerformSelector:", r_sel("invoke")) : 0;
+    if (update) r_msg2(update, "retainArguments", 0, 0, 0, 0);
+    // A moment later, because the icons follow the system after the shelf does.
+    uint64_t later = update ? md_new_call(update, "performSelector:withObject:afterDelay:", r_sel("invoke")) : 0;
+    uint64_t key = later ? r_nsstr_retained("mavericksDockUpdate") : 0;
+    ok = key != 0;
+    if (ok) {
+        for (int place = 3; place <= 4; place++) r_msg2(later, "setArgument:atIndex:", answer + 2 * sizeof(uint64_t), place, 0, 0);
+        r_msg2(later, "retainArguments", 0, 0, 0, 0);
+        // UIKit doesn't keep it, so the shelf does.
+        r_msg2_main(r_msg2_main(shelf, "layer", 0, 0, 0, 0), "setValue:forKey:", later, key, 0, 0);
+        ok = r_last_main_ok();
+        if (ok) r_msg2_main(shelf, "registerForTraitChanges:withTarget:action:", traits, later, r_sel("invoke"), 0);
+        ok = ok && r_last_main_ok();
+        if (ok) r_msg2_main(update, "invoke", 0, 0, 0, 0);
+        ok = ok && r_last_main_ok();
+    }
+    const uint64_t made[] = { key, later, update, traits, list, known, room };
+    for (int i = 0; i < 7; i++) if (r_is_objc_ptr(made[i])) r_release(made[i]);
     return ok;
 }
 
@@ -562,8 +668,7 @@ bool mavericks_dock_remove_shelf(uint64_t dock)
 
 bool mavericks_dock_show_shelf(uint64_t dock, uint64_t icons, MavericksDockOptions options)
 {
-    const bool classic = options.classic, followsMode = options.dark && options.followsMode && !classic;
-    const bool pale = !classic && (!options.dark || followsMode);
+    const bool classic = options.classic;
     if (!mavericks_dock_remove_shelf(dock)) return false;
     CGRect bounds = CGRectZero, row = CGRectNull, list = CGRectZero;
     if (!md_get_rect(dock, "bounds", &bounds) || !md_rect_in_view(icons, dock, &list)) return false;
@@ -591,16 +696,38 @@ bool mavericks_dock_show_shelf(uint64_t dock, uint64_t icons, MavericksDockOptio
     r_msg2_main(shelf, "setAccessibilityElementsHidden:", 1, 0, 0, 0);
 
     CGRect inside = CGRectMake(0, 0, frame.size.width, frame.size.height);
-    uint64_t (^newGlass)(MDStyle) = ^(MDStyle style) {
-        return md_new_image(md_draw(inside.size, ^(CGContextRef context) { MDGlass(context, inside, style); }));
-    };
-    uint64_t glass = md_new_image_view(
-        followsMode ? md_new_image_for_modes(newGlass(MDStyleMavericks), newGlass(MDStyleDarkMavericks))
-                    : newGlass(classic ? MDStyleClassic : options.dark ? MDStyleDarkMavericks : MDStyleMavericks), inside);
-    bool ok = glass != 0;
+    MDStyle styles[kMDMaxGlasses];
+    // Two more, for the color of a glassy shelf and the dark copy of the labels.
+    NSString *conditions[kMDMaxGlasses + 2];
+    uint64_t views[kMDMaxGlasses + 2] = { 0 }, tint = 0;
+    const int glasses = md_glasses(options, styles, conditions);
+    int shown = glasses, pale = -1;
+    bool ok = true;
+    for (int i = 0; ok && i < glasses; i++) {
+        MDStyle style = styles[i];
+        if (style == MDStyleMavericks) pale = i;
+        views[i] = md_new_image_view(md_new_image(md_draw(inside.size, ^(CGContextRef context) {
+            MDGlass(context, inside, style);
+        })), inside);
+        ok = views[i] != 0;
+        if (ok) r_msg2_main(shelf, "addSubview:", views[i], 0, 0, 0);
+        md_release(views[i]);   // the shelf has it now
+        if (!ok || style != MDStyleGlassy) continue;
+        uint64_t picture = md_new_image(md_draw(inside.size, ^(CGContextRef context) { MDGlassTint(context, inside, 0, 0, 0); }));
+        // As a template, it shows in the color of its view.
+        uint64_t template = picture ? r_msg2_main(picture, "imageWithRenderingMode:", UIImageRenderingModeAlwaysTemplate, 0, 0, 0) : 0;
+        if (r_is_objc_ptr(template)) r_msg2_main(template, "retain", 0, 0, 0, 0);
+        md_release(picture);
+        tint = r_is_objc_ptr(template) ? md_new_image_view(template, inside) : 0;
+        ok = tint != 0;
+        if (ok) r_msg2_main(shelf, "addSubview:", tint, 0, 0, 0);
+        md_release(tint);
+    }
+    if (tint) {
+        views[shown] = tint;
+        conditions[shown++] = [NSString stringWithFormat:@"%@ AND %@", conditions[0], kMDTintedIcons];
+    }
     if (ok) {
-        r_msg2_main(shelf, "addSubview:", glass, 0, 0, 0);
-        md_release(glass);      // the shelf has it now
         // Behind the icons, whichever view holds them.
         r_msg2_main(dock, "insertSubview:atIndex:", shelf, 0, 0, 0);
         ok = r_last_main_ok() && r_msg2_main(shelf, "superview", 0, 0, 0, 0) == dock;
@@ -620,17 +747,27 @@ bool mavericks_dock_show_shelf(uint64_t dock, uint64_t icons, MavericksDockOptio
         if (options.labels && strip.size.height >= 15) {
             // Over the front edge too, which some scripts' lower marks reach.
             strip.size.height += 3;
-            bool readable = !pale || md_add_dark_labels(dock, icons, list, strip, followsMode);
+            uint64_t ink = pale < 0 ? 0 : md_new_dark_labels(dock, icons, list, strip);
+            bool readable = pale < 0 || ink;
+            if (ink) {
+                views[shown] = ink;
+                conditions[shown++] = conditions[pale];
+                md_release(ink);    // the Dock has it now
+            }
             dockLabels = readable ? md_set_dock_labels(provider, icons, true) : MDLabelsFailed;
         }
-        if (dockLabels == MDLabelsChanged) r_msg2_main(glass, "setTag:", kMDLabelsTag, 0, 0, 0);
+        if (dockLabels == MDLabelsChanged) r_msg2_main(views[0], "setTag:", kMDLabelsTag, 0, 0, 0);
         if (iconFont == MDLabelsChanged || dockLabels == MDLabelsChanged) md_redraw_labels();
         if (dockLabels == MDLabelsFailed) log_user("[MAVERICKS] This iOS version can't show the Dock's app labels.\n");
         if (iconFont == MDLabelsFailed) log_user("[MAVERICKS] This iOS version can't change the font of the app labels.\n");
         printf("[MAVERICKS] labels: dock=%d font=%d\n", dockLabels, iconFont);
     }
+    if (ok && (glasses > 1 || tint) && !md_follow_changes(shelf, shown, views, conditions, tint)) {
+        log_user("[MAVERICKS] This iOS version can't tell the shelf when the icons or the system turn dark or clear.\n");
+        ok = false;
+    }
     md_release(shelf);
-    printf("[MAVERICKS] shelf classic=%d dark=%d mode=%d frame=%s row=%s ok=%d\n", classic, options.dark, followsMode,
+    printf("[MAVERICKS] shelf classic=%d first=%d glasses=%d frame=%s row=%s ok=%d\n", classic, styles[0], glasses,
            NSStringFromCGRect(frame).UTF8String, NSStringFromCGRect(row).UTF8String, ok);
     return ok;
 }

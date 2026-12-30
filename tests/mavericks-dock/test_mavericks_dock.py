@@ -9,10 +9,10 @@ assert len(re.findall(KEY, S)) == S.count("kSettingsDSHideDockBackground") + 3
 assert len(re.findall(r"\bmavericksDock\b", S)) == len(re.findall(r"\bhideDockBackground\b", S))
 assert "result.mavericksDock &&" in S and "settings_key_is_mavericks_dock_option(key)) switchKey = kSettingsDSMavericksDock;" in S
 assert S.count("settings_key_is_mavericks_dock_option(key)") == 3
-for option, value in (("Classic", "NO"), ("Dark", "NO"), ("DarkModeOnly", "NO"), ("Labels", "NO"), ("ClassicLabels", "YES"), ("Font", "NO")):
+for option, value in (("Classic", "NO"), ("Dark", "NO"), ("DarkModeOnly", "NO"), ("DarkIconsOnly", "NO"), ("Glassy", "NO"), ("GlassIconsOnly", "NO"), ("Labels", "NO"), ("ClassicLabels", "YES"), ("Font", "NO")):
     option = r"\bkSettingsDSMavericksDock" + option + r"\b"
     assert re.search(option + ": @" + value, S) and len(re.findall(option, SH)) == 1 and re.search(r'@"key": ' + option, S)
-    assert re.search(r"isEqualToString:" + option, S[S.index("settings_key_is_mavericks_dock_option(NSString"):][:600])
+    assert re.search(r"isEqualToString:" + option, S[S.index("settings_key_is_mavericks_dock_option(NSString"):][:1000])
 # Cyanide's own Dock labels, when off, must not take the shelf's away.
 assert S.index("BOOL shelfHasLabels") < S.index("&& shelfHasLabels) {") < S.index("sbcustomizer_set_dock_labels_in_session(showDock")
 assert P.count("enabledKey:kSettingsDSMavericksDock\n") == 1 and "settingsSection = kSecMavericksDock" in P

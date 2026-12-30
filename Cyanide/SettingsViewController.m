@@ -499,6 +499,9 @@ NSString * const kSettingsDSMavericksDock = @"DSMavericksDock";
 NSString * const kSettingsDSMavericksDockClassic = @"DSMavericksDockClassic";
 NSString * const kSettingsDSMavericksDockDark = @"DSMavericksDockDark";
 NSString * const kSettingsDSMavericksDockDarkModeOnly = @"DSMavericksDockDarkModeOnly";
+NSString * const kSettingsDSMavericksDockDarkIconsOnly = @"DSMavericksDockDarkIconsOnly";
+NSString * const kSettingsDSMavericksDockGlassy = @"DSMavericksDockGlassy";
+NSString * const kSettingsDSMavericksDockGlassIconsOnly = @"DSMavericksDockGlassIconsOnly";
 NSString * const kSettingsDSMavericksDockLabels = @"DSMavericksDockLabels";
 NSString * const kSettingsDSMavericksDockClassicLabels = @"DSMavericksDockClassicLabels";
 NSString * const kSettingsDSMavericksDockFont = @"DSMavericksDockFont";
@@ -5088,9 +5091,21 @@ static MavericksDockOptions settings_mavericks_dock_options(NSUserDefaults *d)
         .classic = classic,
         .dark = [d boolForKey:kSettingsDSMavericksDockDark],
         .followsMode = [d boolForKey:kSettingsDSMavericksDockDarkModeOnly],
+        .followsIcons = [d boolForKey:kSettingsDSMavericksDockDarkIconsOnly],
+        .glassy = [d boolForKey:kSettingsDSMavericksDockGlassy],
+        .glassOnly = [d boolForKey:kSettingsDSMavericksDockGlassIconsOnly],
         .labels = [d boolForKey:classic ? kSettingsDSMavericksDockClassicLabels : kSettingsDSMavericksDockLabels],
         .font = [d boolForKey:kSettingsDSMavericksDockFont],
     };
+}
+
+static NSString *settings_mavericks_dock_style_name(MavericksDockOptions options)
+{
+    if (options.classic) return @"iOS 6";
+    if (options.glassy && !options.glassOnly) return @"Glassy Mavericks";
+    if (options.glassy || (options.dark && options.followsIcons)) return @"Mavericks, follows the icons";
+    if (options.dark) return options.followsMode ? @"Mavericks, follows light and dark" : @"Dark Mavericks";
+    return @"Mavericks";
 }
 
 static SettingsDarkTweaksResult settings_apply_dark_tweaks_from_defaults_locked(NSUserDefaults *d,
@@ -9301,6 +9316,9 @@ static BOOL settings_key_is_mavericks_dock_option(NSString *key)
     return [key isEqualToString:kSettingsDSMavericksDockClassic] ||
            [key isEqualToString:kSettingsDSMavericksDockDark] ||
            [key isEqualToString:kSettingsDSMavericksDockDarkModeOnly] ||
+           [key isEqualToString:kSettingsDSMavericksDockDarkIconsOnly] ||
+           [key isEqualToString:kSettingsDSMavericksDockGlassy] ||
+           [key isEqualToString:kSettingsDSMavericksDockGlassIconsOnly] ||
            [key isEqualToString:kSettingsDSMavericksDockLabels] ||
            [key isEqualToString:kSettingsDSMavericksDockClassicLabels] ||
            [key isEqualToString:kSettingsDSMavericksDockFont];
@@ -10514,6 +10532,9 @@ void settings_register_defaults(void)
         kSettingsDSMavericksDockClassic: @NO,
         kSettingsDSMavericksDockDark: @NO,
         kSettingsDSMavericksDockDarkModeOnly: @NO,
+        kSettingsDSMavericksDockDarkIconsOnly: @NO,
+        kSettingsDSMavericksDockGlassy: @NO,
+        kSettingsDSMavericksDockGlassIconsOnly: @NO,
         kSettingsDSMavericksDockLabels: @NO,
         kSettingsDSMavericksDockClassicLabels: @YES,
         kSettingsDSMavericksDockFont: @NO,
@@ -17457,6 +17478,18 @@ static NSUInteger settings_tab_index_for_title(UITabBarController *tab, NSString
            @"title": @"Dark Only in Dark Mode",
            @"subtitle": @"Lets the dark Mavericks shelf turn pale in light mode. It follows the system by itself." },
         @{ @"kind": @"toggle",
+           @"key": kSettingsDSMavericksDockDarkIconsOnly,
+           @"title": @"Dark Only with Dark Icons",
+           @"subtitle": @"Lets the dark Mavericks shelf follow the look of your icons instead of the system." },
+        @{ @"kind": @"toggle",
+           @"key": kSettingsDSMavericksDockGlassy,
+           @"title": @"Glassy Mavericks Shelf",
+           @"subtitle": @"A see-through Mavericks shelf, in place of the dark or pale one. It takes the color of tinted icons." },
+        @{ @"kind": @"toggle",
+           @"key": kSettingsDSMavericksDockGlassIconsOnly,
+           @"title": @"Glassy Only with Glass Icons",
+           @"subtitle": @"Shows the glassy shelf while your icons are Clear or Tinted, and the dark or pale one otherwise." },
+        @{ @"kind": @"toggle",
            @"key": kSettingsDSMavericksDockLabels,
            @"title": @"Mavericks Dock Labels",
            @"subtitle": @"App names on the Mavericks shelf." },
@@ -18093,9 +18126,7 @@ static const NSInteger kPasscodePreviewRow = 1;
         [out addObject:@{@"title": @"Coefficient", @"value": [NSString stringWithFormat:@"%.2f", v]}];
     } else if (section == SectionMavericksDock) {
         [out addObject:@{@"title": @"Style",
-                         @"value": [d boolForKey:kSettingsDSMavericksDockClassic] ? @"iOS 6"
-                             : ![d boolForKey:kSettingsDSMavericksDockDark] ? @"Mavericks"
-                             : [d boolForKey:kSettingsDSMavericksDockDarkModeOnly] ? @"Mavericks, follows light and dark" : @"Dark Mavericks"}];
+                         @"value": settings_mavericks_dock_style_name(settings_mavericks_dock_options(d))}];
         [out addObject:@{@"title": @"App name font",
                          @"value": [d boolForKey:kSettingsDSMavericksDockFont] ? @"iOS 6" : @"System"}];
     } else if (section == SectionLockScreenDuration) {

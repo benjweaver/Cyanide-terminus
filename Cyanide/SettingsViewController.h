@@ -114,9 +114,13 @@ extern NSString * const kSettingsDSHidePageDots;
 extern NSString * const kSettingsDSMavericksDock;
 // Style of the shelf: NO Mavericks, YES iOS 6.
 extern NSString * const kSettingsDSMavericksDockClassic;
-// A dark Mavericks shelf, always or in dark mode only.
+// A dark Mavericks shelf: always, in dark mode only, or with dark icons only.
 extern NSString * const kSettingsDSMavericksDockDark;
 extern NSString * const kSettingsDSMavericksDockDarkModeOnly;
+extern NSString * const kSettingsDSMavericksDockDarkIconsOnly;
+// A glassy Mavericks shelf, always or with clear and tinted icons only.
+extern NSString * const kSettingsDSMavericksDockGlassy;
+extern NSString * const kSettingsDSMavericksDockGlassIconsOnly;
 // App names on each shelf, and the font of iOS 6 for the names of all icons.
 extern NSString * const kSettingsDSMavericksDockLabels;
 extern NSString * const kSettingsDSMavericksDockClassicLabels;
