@@ -123,6 +123,7 @@ static const NSInteger kSecNSBar            = SectionNSBar;
 static const NSInteger kSecNiceBarLite      = SectionNiceBarLite;
 static const NSInteger kSecPowercuff        = SectionPowercuff;
 static const NSInteger kSecDragCoefficient  = SectionDragCoefficient;
+static const NSInteger kSecMavericksDock    = SectionMavericksDock;
 static const NSInteger kSecLayoutExtras     = SectionLayoutExtras;
 static const NSInteger kSecSnowBoardLite    = SectionSnowBoardLite;
 static const NSInteger kSecLiveWP           = SectionLiveWP;
@@ -528,6 +529,22 @@ static const NSInteger kSecCarrierAlias     = SectionCarrierAlias;
                                            kind:PackageInstallKindToggle
                                      enabledKey:kSettingsDSHidePageDots
                                           isNew:YES],
+
+            ({
+                Package *shelf = [[Package alloc] initWithIdentifier:@"dev.benjweaver.mavericksdock.cyanide"
+                                                                name:@"Mavericks Dock"
+                                                    shortDescription:@"A reflective glass shelf for the Dock"
+                                                     longDescription:@"Replaces the bar behind the Dock icons with the angled glass shelf of OS X Mavericks, or the darker one of iOS 6, and reflects the icons in it. Choose the style in its settings.\n\nThis is the shelf of Mavericks Dock by Ben Weaver. The original's running lights, app labels and bouncing icons need a jailbreak and are not included. Needs at least one icon in the Dock. Turn it off to bring the bar back; a respring also does."
+                                                             version:@"1.0"
+                                                              author:@"Ben Weaver"
+                                                            category:@"SpringBoard"
+                                                          symbolName:@"dock.rectangle"
+                                                                kind:PackageInstallKindToggle
+                                                          enabledKey:kSettingsDSMavericksDock
+                                                               isNew:YES];
+                shelf.settingsSection = kSecMavericksDock;
+                shelf;
+            }),
 
             [[Package alloc] initWithIdentifier:@"com.darksword.zero-wake-animation"
                                            name:@"Zero Wake Animation"

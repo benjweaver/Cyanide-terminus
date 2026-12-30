@@ -3,6 +3,7 @@
 //
 
 #import "darksword_tweaks.h"
+#import "mavericks_dock.h"
 #import "remote_objc.h"
 #import "../TaskRop/RemoteCall.h"
 #import "../kexploit/terminus_backend.h"
@@ -47,6 +48,7 @@ static bool ds_use_applib_a13_fastpath(void)
 static NSString *const kDSJournalKey = @"CyanideDarkSwordUndo";
 static NSString *const kDSTweakNames[DSTweakCount] = {
     @"applib", @"flyin", @"dots", @"wake", @"backlight", @"doubletap", @"drag", @"dockbg", @"pagedots",
+    @"mavericks",
 };
 static int g_ds_journal_tweak = -1;
 
@@ -1092,6 +1094,29 @@ bool darksword_tweak_hide_dock_background_in_session(void)
     // Before the change, so an interrupted one can still be undone.
     ds_journal_record(@"x", 1, 0, 0, 0, 0, 0);
     return ds_set_dock_background_hidden(true);
+}
+
+bool darksword_tweak_mavericks_dock_in_session(bool classic)
+{
+    uint64_t dock = ds_dock_view();
+    uint64_t icons = dock ? r_msg2_main(dock, "dockListView", 0, 0, 0, 0) : 0;
+    if (!r_is_objc_ptr(icons)) {
+        log_user("[MAVERICKS] This Home Screen has no Dock that can hold the shelf.\n");
+        return false;
+    }
+    darksword_journal_begin(DSTweakMavericksDock);
+    // Before the change, so an interrupted one can still be undone.
+    ds_journal_record(@"x", 1, 0, 0, 0, 0, 0);
+    return ds_set_dock_background_hidden(true) && mavericks_dock_show_shelf(dock, icons, classic);
+}
+
+// Takes the shelf away, and brings the background back unless Hide Dock
+// Background wants it gone as well.
+static bool ds_undo_mavericks_dock(bool backgroundStaysHidden)
+{
+    uint64_t dock = ds_dock_view();
+    if (!dock || !mavericks_dock_remove_shelf(dock)) return false;
+    return backgroundStaysHidden || ds_set_dock_background_hidden(false);
 }
 
 // An empty mask: nothing in the view is drawn, but it still gets touches.
@@ -2487,7 +2512,11 @@ bool darksword_tweak_undo_in_session(DSTweak tweak)
 
     if (tweak == DSTweakDoubleTapLock) {
         ds_remove_double_tap_to_lock();
-    } else if (tweak == DSTweakDockBackground && entries.count) {
+    } else if (tweak == DSTweakMavericksDock && entries.count) {
+        if (!ds_undo_mavericks_dock([journal[@"tweaks"][kDSTweakNames[DSTweakDockBackground]] count] > 0)) return false;
+    } else if (tweak == DSTweakDockBackground && entries.count &&
+               [journal[@"tweaks"][kDSTweakNames[DSTweakMavericksDock]] count] == 0) {
+        // (With the Mavericks shelf on, the background stays away for it.)
         // Stays in the journal: the next apply, or a respring, clears it.
         if (!ds_set_dock_background_hidden(false)) return false;
     } else if (tweak == DSTweakPageDots && entries.count) {

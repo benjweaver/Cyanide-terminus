@@ -70,6 +70,7 @@ in **OTA Updates** was tested on an iPhone 11 Pro with 27.2.1.
 | **Hide New App Dots** | No blue dot next to new or updated apps |
 | **Hide Dock Background** | No glass or blur behind the Dock icons |
 | **Hide Page Dots** | No page dots on the Home Screen; the Search button stays |
+| **Mavericks Dock** | The reflective Dock shelf of OS X Mavericks or iOS 6 |
 | **Zero Wake Animation** | Snap on instantly when waking |
 | **Zero Backlight Fade** | Instant lock/unlock backlight |
 | **Double-Tap to Lock** | Lock with a wallpaper double-tap |

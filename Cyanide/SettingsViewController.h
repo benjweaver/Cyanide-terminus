@@ -48,6 +48,7 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
     SectionAirDrop,
     SectionLiquidGlass,
     SectionCarrierAlias,
+    SectionMavericksDock,
     SectionCount,
 };
 
@@ -110,6 +111,9 @@ extern NSString * const kSettingsDSDisableIconFlyIn;
 extern NSString * const kSettingsDSHideNewAppDots;
 extern NSString * const kSettingsDSHideDockBackground;
 extern NSString * const kSettingsDSHidePageDots;
+extern NSString * const kSettingsDSMavericksDock;
+// Style of the shelf: NO Mavericks, YES iOS 6.
+extern NSString * const kSettingsDSMavericksDockClassic;
 extern NSString * const kSettingsDSZeroWakeAnimation;
 extern NSString * const kSettingsDSZeroBacklightFade;
 extern NSString * const kSettingsDSDoubleTapToLock;

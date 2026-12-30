@@ -495,6 +495,8 @@ NSString * const kSettingsDSDisableIconFlyIn  = @"DSDisableIconFlyIn";
 NSString * const kSettingsDSHideNewAppDots    = @"DSHideNewAppDots";
 NSString * const kSettingsDSHideDockBackground = @"DSHideDockBackground";
 NSString * const kSettingsDSHidePageDots = @"DSHidePageDots";
+NSString * const kSettingsDSMavericksDock = @"DSMavericksDock";
+NSString * const kSettingsDSMavericksDockClassic = @"DSMavericksDockClassic";
 NSString * const kSettingsDSZeroWakeAnimation = @"DSZeroWakeAnimation";
 NSString * const kSettingsDSZeroBacklightFade = @"DSZeroBacklightFade";
 NSString * const kSettingsDSDoubleTapToLock   = @"DSDoubleTapToLock";
@@ -1538,6 +1540,7 @@ static NSSet<NSString *> *settings_springboard_oneshot_keys(void)
             kSettingsDSHideNewAppDots,
             kSettingsDSHideDockBackground,
             kSettingsDSHidePageDots,
+            kSettingsDSMavericksDock,
             kSettingsDSZeroWakeAnimation,
             kSettingsDSZeroBacklightFade,
             kSettingsDSDoubleTapToLock,
@@ -1829,6 +1832,7 @@ static NSArray<NSString *> *settings_rc_backed_tweak_keys(void)
             kSettingsDSHideNewAppDots,
             kSettingsDSHideDockBackground,
             kSettingsDSHidePageDots,
+            kSettingsDSMavericksDock,
             kSettingsDSZeroWakeAnimation,
             kSettingsDSZeroBacklightFade,
             kSettingsDSDoubleTapToLock,
@@ -4948,6 +4952,7 @@ static BOOL settings_dark_tweaks_should_run(NSUserDefaults *d, BOOL pendingOnly)
         kSettingsDSHideNewAppDots,
         kSettingsDSHideDockBackground,
         kSettingsDSHidePageDots,
+        kSettingsDSMavericksDock,
         kSettingsDSZeroWakeAnimation,
         kSettingsDSZeroBacklightFade,
         kSettingsDSDoubleTapToLock,
@@ -4966,6 +4971,7 @@ typedef struct {
     bool hideNewAppDots;
     bool hideDockBackground;
     bool hidePageDots;
+    bool mavericksDock;
     bool zeroWakeAnimation;
     bool zeroBacklightFade;
     bool doubleTapToLock;
@@ -4984,6 +4990,7 @@ static void settings_mark_dark_tweak_results(NSUserDefaults *d, SettingsDarkTwea
     mark(kSettingsDSHideNewAppDots, result.hideNewAppDots);
     mark(kSettingsDSHideDockBackground, result.hideDockBackground);
     mark(kSettingsDSHidePageDots, result.hidePageDots);
+    mark(kSettingsDSMavericksDock, result.mavericksDock);
     mark(kSettingsDSZeroWakeAnimation, result.zeroWakeAnimation);
     mark(kSettingsDSZeroBacklightFade, result.zeroBacklightFade);
     mark(kSettingsDSDoubleTapToLock, result.doubleTapToLock);
@@ -4998,6 +5005,7 @@ static bool settings_dark_tweaks_result_all_ok(SettingsDarkTweaksResult result)
            result.hideNewAppDots &&
            result.hideDockBackground &&
            result.hidePageDots &&
+           result.mavericksDock &&
            result.zeroWakeAnimation &&
            result.zeroBacklightFade &&
            result.doubleTapToLock &&
@@ -5013,6 +5021,7 @@ static NSDictionary<NSString *, NSNumber *> *settings_dark_tweak_ids(void)
         kSettingsDSHideNewAppDots:         @(DSTweakNewAppDots),
         kSettingsDSHideDockBackground:     @(DSTweakDockBackground),
         kSettingsDSHidePageDots:     @(DSTweakPageDots),
+        kSettingsDSMavericksDock:     @(DSTweakMavericksDock),
         kSettingsDSZeroWakeAnimation:      @(DSTweakWakeAnimation),
         kSettingsDSZeroBacklightFade:      @(DSTweakBacklightFade),
         kSettingsDSDoubleTapToLock:        @(DSTweakDoubleTapLock),
@@ -5040,6 +5049,7 @@ static const char *settings_dark_tweak_title(NSString *key)
         kSettingsDSHideNewAppDots: @"Hide New App Dots",
         kSettingsDSHideDockBackground: @"Hide Dock Background",
         kSettingsDSHidePageDots: @"Hide Page Dots",
+        kSettingsDSMavericksDock: @"Mavericks Dock",
         kSettingsDSZeroWakeAnimation: @"Zero Wake Animation",
         kSettingsDSZeroBacklightFade: @"Zero Backlight Fade",
         kSettingsDSDoubleTapToLock: @"Double Tap to Lock",
@@ -5081,6 +5091,7 @@ static SettingsDarkTweaksResult settings_apply_dark_tweaks_from_defaults_locked(
     BOOL hideNewAppDots = on(kSettingsDSHideNewAppDots);
     BOOL hideDockBackground = on(kSettingsDSHideDockBackground);
     BOOL hidePageDots = on(kSettingsDSHidePageDots);
+    BOOL mavericksDock = on(kSettingsDSMavericksDock);
     BOOL zeroWakeAnimation = on(kSettingsDSZeroWakeAnimation);
     BOOL zeroBacklightFade = on(kSettingsDSZeroBacklightFade);
     BOOL doubleTapToLock = on(kSettingsDSDoubleTapToLock);
@@ -5091,18 +5102,20 @@ static SettingsDarkTweaksResult settings_apply_dark_tweaks_from_defaults_locked(
         .hideNewAppDots = true,
         .hideDockBackground = true,
         .hidePageDots = true,
+        .mavericksDock = true,
         .zeroWakeAnimation = true,
         .zeroBacklightFade = true,
         .doubleTapToLock = true,
         .dragCoefficient = true,
     };
 
-    printf("[DST] apply appLib=%d flyIn=%d dots=%d dockBg=%d pageDots=%d wake=%d backlight=%d dblTap=%d drag=%d\n",
+    printf("[DST] apply appLib=%d flyIn=%d dots=%d dockBg=%d pageDots=%d mavericks=%d wake=%d backlight=%d dblTap=%d drag=%d\n",
            disableAppLibrary,
            disableIconFlyIn,
            hideNewAppDots,
            hideDockBackground,
            hidePageDots,
+           mavericksDock,
            zeroWakeAnimation,
            zeroBacklightFade,
            doubleTapToLock,
@@ -5127,6 +5140,10 @@ static SettingsDarkTweaksResult settings_apply_dark_tweaks_from_defaults_locked(
     if (hidePageDots) {
         result.any = true;
         result.hidePageDots = darksword_tweak_hide_page_dots_in_session();
+    }
+    if (mavericksDock) {
+        result.any = true;
+        result.mavericksDock = darksword_tweak_mavericks_dock_in_session([d boolForKey:kSettingsDSMavericksDockClassic]);
     }
     if (zeroWakeAnimation) {
         result.any = true;
@@ -9273,6 +9290,11 @@ static void settings_note_package_configuration_changed(NSString *key)
         log_user("[SBCUSTOMIZER] Settings changed — layout apply is pending.\n");
         settings_notify_package_queue_changed_async();
     }
+    if ([key isEqualToString:kSettingsDSMavericksDockClassic]) {
+        // The other shelf still has to be drawn.
+        settings_mark_tweak_applied(kSettingsDSMavericksDock, NO);
+        settings_notify_package_queue_changed_async();
+    }
 }
 
 static BOOL settings_key_is_quickloader(NSString *key)
@@ -9797,6 +9819,8 @@ static BOOL settings_key_is_dark_tweak(NSString *key)
            [key isEqualToString:kSettingsDSHideNewAppDots] ||
            [key isEqualToString:kSettingsDSHideDockBackground] ||
            [key isEqualToString:kSettingsDSHidePageDots] ||
+           [key isEqualToString:kSettingsDSMavericksDock] ||
+           [key isEqualToString:kSettingsDSMavericksDockClassic] ||
            [key isEqualToString:kSettingsDSZeroWakeAnimation] ||
            [key isEqualToString:kSettingsDSZeroBacklightFade] ||
            [key isEqualToString:kSettingsDSDoubleTapToLock] ||
@@ -10272,6 +10296,7 @@ static void settings_schedule_live_apply_for_key(NSString *key)
         // Just this switch, not every DarkSword tweak.
         NSString *switchKey = [key isEqualToString:kSettingsDSDragCoefficientValue]
             ? kSettingsDSDragCoefficientEnabled : key;
+        if ([key isEqualToString:kSettingsDSMavericksDockClassic]) switchKey = kSettingsDSMavericksDock;
         NSSet<NSString *> *onlyKeys = [NSSet setWithObject:switchKey];
         if (![d boolForKey:switchKey]) {
             dispatch_async(dispatch_get_global_queue(0, 0), ^{
@@ -10458,6 +10483,8 @@ void settings_register_defaults(void)
         kSettingsDSHideNewAppDots:    @NO,
         kSettingsDSHideDockBackground: @NO,
         kSettingsDSHidePageDots: @NO,
+        kSettingsDSMavericksDock: @NO,
+        kSettingsDSMavericksDockClassic: @NO,
         kSettingsDSZeroWakeAnimation: @NO,
         kSettingsDSZeroBacklightFade: @NO,
         kSettingsDSDoubleTapToLock:   @NO,
@@ -17376,6 +17403,16 @@ static NSUInteger settings_tab_index_for_title(UITabBarController *tab, NSString
     ];
 }
 
+- (NSArray<NSDictionary *> *)mavericksDockRows
+{
+    return @[
+        @{ @"kind": @"toggle",
+           @"key": kSettingsDSMavericksDockClassic,
+           @"title": @"iOS 6 Style",
+           @"subtitle": @"The darker shelf of iOS 6 instead of the pale one of OS X Mavericks." },
+    ];
+}
+
 - (NSArray<NSDictionary *> *)layoutExtrasRows
 {
     return @[
@@ -17996,6 +18033,9 @@ static const NSInteger kPasscodePreviewRow = 1;
     } else if (section == SectionDragCoefficient) {
         double v = settings_drag_coefficient_value(d);
         [out addObject:@{@"title": @"Coefficient", @"value": [NSString stringWithFormat:@"%.2f", v]}];
+    } else if (section == SectionMavericksDock) {
+        [out addObject:@{@"title": @"Style",
+                         @"value": [d boolForKey:kSettingsDSMavericksDockClassic] ? @"iOS 6" : @"Mavericks"}];
     } else if (section == SectionLockScreenDuration) {
         [out addObject:@{@"title": @"Duration",
                          @"value": [NSString stringWithFormat:@"%llds", settings_lock_duration_value(d)]}];
@@ -18041,6 +18081,7 @@ static const NSInteger kPasscodePreviewRow = 1;
         case SectionSBC:       return self.sbcRows;
         case SectionDarkSwordTweaks: return self.darkSwordTweakRows;
         case SectionDragCoefficient: return self.dragCoefficientRows;
+        case SectionMavericksDock: return self.mavericksDockRows;
         case SectionLayoutExtras: return self.layoutExtrasRows;
         case SectionLockScreenDuration: return self.lockScreenDurationRows;
         case SectionOTA:       return self.otaRows;
@@ -18105,6 +18146,7 @@ static const NSInteger kPasscodePreviewRow = 1;
         @{ @"title": @"RepoTweaks",         @"icon": @"tray.and.arrow.down.fill",            @"color": [UIColor systemBlueColor],   @"section": @(SectionRepoTweaks) },
         @{ @"title": @"Powercuff",          @"icon": @"bolt.slash.fill",                     @"color": [UIColor systemOrangeColor], @"section": @(SectionPowercuff) },
         @{ @"title": @"Drag Coefficient",   @"icon": @"dial.medium.fill",                    @"color": [UIColor systemIndigoColor], @"section": @(SectionDragCoefficient) },
+        @{ @"title": @"Mavericks Dock",     @"icon": @"dock.rectangle",                      @"color": [UIColor systemGrayColor],   @"section": @(SectionMavericksDock) },
         @{ @"title": @"Home Layout Extras", @"icon": @"square.dashed.inset.filled",          @"color": [UIColor systemPurpleColor], @"section": @(SectionLayoutExtras) },
     ];
 }
@@ -18407,6 +18449,9 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
     }
     if (s == SectionDragCoefficient) {
         return @"Overrides _UIAnimationDragCoefficient in SpringBoard. Type the raw coefficient: 1.00 = stock, 0.50 = 2× faster, 0.25 = 4× faster, minimum 0.01. Originally from kolbicz/DarkSword-Tweaks.";
+    }
+    if (s == SectionMavericksDock) {
+        return @"The glass shelf of Mavericks Dock by Ben Weaver, with reflections of the Dock icons. Running lights, app labels and bouncing icons need a jailbreak and are not included.";
     }
     if (s == SectionLockScreenDuration) {
         return @"Extends the lock screen's own dim-then-sleep timer (separate from Settings > Auto-Lock) so you get more time to read notifications. Type the exact seconds, then tap Apply — it writes the SpringBoard preference SBMinimumLockscreenIdleTime (a global floor) and offers a respring to apply it. Like OTA Updates it is a manual action; the value persists across respring and reboot. Tap Remove to restore stock. Run the chain at least once first so kernel access is active.";
