@@ -12,6 +12,7 @@
 #import "kexploit/machine_info.h"
 #import <sys/sysctl.h>
 
+static NSString * const kRetired = @"No longer part of Cyanide.";
 static NSString * const kLive    = @"Live tweaks aren't available on this device yet.";
 static NSString * const kProcess = @"Needs access to another system process, which isn't available on iOS 27 yet.";
 static NSString * const kProcessA13 = @"Not tested on this device with iOS 27 yet.";
@@ -41,15 +42,34 @@ BOOL ios27_live_tweaks_removed(void)
     return removed;
 }
 
-// kLive marks the live tweaks; anything else that is off stays listed.
+// They only work while Cyanide stays open and connected to SpringBoard. jinsb
+// (https://github.com/34306/jinsb) puts such tweaks into SpringBoard instead.
+NSArray<NSString *> *ios27_retired_keys(void)
+{
+    return @[
+        kSettingsStatBarEnabled,
+        kSettingsNSBarEnabled,
+        kSettingsNiceBarLiteEnabled,
+        kSettingsAxonLiteEnabled,
+        kSettingsGravityLiteEnabled,
+        kSettingsStageStripEnabled,
+    ];
+}
+
+// kRetired is gone everywhere, kLive on A13. Anything else that is off stays listed.
+static BOOL ios27_reason_hides(NSString *reason)
+{
+    return [reason isEqualToString:kRetired] || (ios27_live_tweaks_removed() && [reason isEqualToString:kLive]);
+}
+
 BOOL ios27_removed_key(NSString *enabledKey)
 {
-    return ios27_live_tweaks_removed() && [ios27_unavailable_key(enabledKey) isEqualToString:kLive];
+    return ios27_reason_hides(ios27_unavailable_key(enabledKey));
 }
 
 BOOL ios27_removed_section(NSInteger settingsSection)
 {
-    return ios27_live_tweaks_removed() && [ios27_unavailable_section(settingsSection) isEqualToString:kLive];
+    return ios27_reason_hides(ios27_unavailable_section(settingsSection));
 }
 
 NSString *ios27_unavailable_key(NSString *enabledKey)
@@ -71,19 +91,12 @@ NSString *ios27_unavailable_key(NSString *enabledKey)
         // old gate.
         if (ios27_live_tweaks_removed() || !TerminusDuoLiveSessionSupported()) {
             for (NSString *key in @[
-                kSettingsStatBarEnabled,
-                kSettingsNSBarEnabled,
-                kSettingsNiceBarLiteEnabled,
-                kSettingsAxonLiteEnabled,
-                kSettingsGravityLiteEnabled,
-                kSettingsThemerEnabled,
-                kSettingsSnowBoardLiteEnabled,
                 kSettingsLiveWPEnabled,
-                kSettingsStageStripEnabled,
                 kSettingsQuickLoaderEnabled,
                 kSettingsRepoTweaksEnabled,
             ]) map[key] = kLive;
         }
+        for (NSString *key in ios27_retired_keys()) map[key] = kRetired;
         map[kSettingsSBToolsWithTweaks] = kAdapt;
         blocked = [map copy];
     });
