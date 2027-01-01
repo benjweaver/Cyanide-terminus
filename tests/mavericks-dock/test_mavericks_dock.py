@@ -10,8 +10,8 @@ S, SH, M, H, P, D, DH = ((CY / f).read_text() for f in ("SettingsViewController.
 KEY = r"\bkSettingsDSMavericksDock\b"
 # The lists of a tweak that works, the two places where an option stands for its switch, and the three where a shelf
 # that was taken out comes back only if its switch is still on.
-assert len(re.findall(KEY, S)) == S.count("kSettingsDSHideDockBackground") + 5
-# "Applied" is off after the change of an option, when the shelf is still there.
+assert len(re.findall(KEY, S)) == S.count("kSettingsDSHideNewAppDots") + 5
+# "Applied" is off after a run that failed, when the shelf can still be there.
 assert not re.search(r"settings_tweak_is_applied\(" + KEY, S)
 assert "result.mavericksDock &&" in S and "settings_key_is_mavericks_dock_option(key)) switchKey = kSettingsDSMavericksDock;" in S
 assert S.count("settings_key_is_mavericks_dock_option(key)") == 3
@@ -122,11 +122,11 @@ AROUND = r"""
 #include <assert.h>
 #include <stdbool.h>
 OPTIONS
-typedef enum { DSTweakMavericksDock } DSTweak;
+typedef enum { DSTweakMavericksDock, DSTweakDockBackground } DSTweak;
 #define KEY(name) static NSString *const name = @#name;
-KEY(kSettingsDSMavericksDock) KEY(kSettingsSBCEnabled) KEY(kSettingsSBCDockLabels) KEY(kSettingsSBCHideLabels)
+KEY(kSettingsDSMavericksDock) KEY(kSettingsSBCEnabled) KEY(kSettingsSBCDockLabels) KEY(kSettingsSBCHideLabels) KEY(kSettingsDSHideDockBackground)
 static NSMutableDictionary *on; static NSMutableSet *applied; static MavericksDockOptions options;
-static bool journal, stored, floating, shelfFloats, labels, fails;
+static bool journal, stored, floating, shelfFloats, labels, fails, plain, colored;
 @interface Defaults : NSObject @end
 @implementation Defaults
 + (NSUserDefaults *)standardUserDefaults { return (id)[self new]; }
@@ -136,7 +136,15 @@ static bool journal, stored, floating, shelfFloats, labels, fails;
 BOOL settings_tweak_is_applied(NSString *key) { return [applied containsObject:key]; }
 void settings_mark_tweak_applied(NSString *key, BOOL yes) { if (yes) [applied addObject:key]; else [applied removeObject:key]; }
 MavericksDockOptions settings_mavericks_dock_options(id d) { return options; }
-bool springboard_tweak_undo_pending(DSTweak t) { return journal; }
+bool springboard_tweak_undo_pending(DSTweak t) { return t == DSTweakDockBackground ? plain : journal; }
+NSDictionary *settings_springboard_tweak_ids(void) { return @{ kSettingsDSMavericksDock: @(DSTweakMavericksDock), kSettingsDSHideDockBackground: @(DSTweakDockBackground) }; }
+const char *settings_springboard_tweak_title(NSString *key) { return key.UTF8String; }
+void log_user(const char *f, ...) {}
+bool settings_color_dock_locked(id d) { assert(plain && !stored); return colored = true; }
+bool springboard_tweak_undo_in_session(DSTweak t) {
+    if (t == DSTweakDockBackground) { assert(!stored); plain = colored = false; }     // moves the icons, so never with a shelf
+    else { stored = journal = colored = false; }                                      // hides the background anew
+    return true; }
 bool mavericks_dock_is_installed_in_session(void) { return stored; }
 bool mavericks_dock_remove_in_session(void) { if (stored) labels = false; stored = false; return true; }
 bool springboard_tweak_mavericks_dock_in_session(MavericksDockOptions o) {
@@ -154,7 +162,8 @@ AROUND += "".join(settings_fn(sig) for sig in (
     "static void settings_restore_dock_labels_locked(NSUserDefaults *d)", "static BOOL settings_shelf_is_stored_locked(void)",
     "static bool settings_apply_mavericks_dock_locked(NSUserDefaults *d)", "static BOOL settings_prepare_new_dock_locked(void)",
     "static void settings_follow_new_dock_locked(NSUserDefaults *d, BOOL hadShelf)", "static bool settings_stop_floatingdock(void)",
-    "static bool settings_stop_floatingdock_registered(BOOL springboardWillDie)"))
+    "static bool settings_stop_floatingdock_registered(BOOL springboardWillDie)",
+    "static BOOL settings_undo_disabled_springboard_tweaks_locked(NSUserDefaults *d, NSSet<NSString *> *onlyKeys)"))
 AROUND += r"""
 static void start(void) {
     on = [@{ kSettingsDSMavericksDock: @YES } mutableCopy]; applied = [NSMutableSet setWithObject:kSettingsDSMavericksDock];
@@ -175,6 +184,15 @@ int main(void) {
         labels = true; options.labels = false; fails = i == 4;
         assert(settings_apply_mavericks_dock_locked(NSUserDefaults.standardUserDefaults) == !fails && labels == (i == 0 || i == 4));
     }
+    // Hide Dock Background goes: the shelf makes way for the icons, and is back after.
+    start(); plain = colored = true; on[kSettingsDSHideDockBackground] = @NO;
+    assert(settings_undo_disabled_springboard_tweaks_locked(NSUserDefaults.standardUserDefaults, nil) && !plain && stored);
+    // The shelf goes: the background stays hidden, and has its color again.
+    start(); plain = true; on[kSettingsDSHideDockBackground] = @YES; on[kSettingsDSMavericksDock] = @NO;
+    assert(settings_undo_disabled_springboard_tweaks_locked(NSUserDefaults.standardUserDefaults, nil) && plain && colored && !stored);
+    // Both at once.
+    start(); plain = true; on[kSettingsDSMavericksDock] = @NO;
+    assert(settings_undo_disabled_springboard_tweaks_locked(NSUserDefaults.standardUserDefaults, nil) && !plain && !stored);
     // A banner is new once, and only with an app.
     NSPredicate *isNew = [NSPredicate predicateWithFormat:@"ISNEW"];
     NSMutableDictionary *memo = [NSMutableDictionary new];

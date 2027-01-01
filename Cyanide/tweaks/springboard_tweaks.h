@@ -27,6 +27,9 @@ bool springboard_tweak_hide_new_app_dots_in_session(void);
 // the icons sit inside the glass view, so they move to a plain one that takes
 // its place; before that the background is a separate view and is hidden.
 bool springboard_tweak_hide_dock_background_in_session(void);
+// After that one: a color where the background was. Red, green, blue and
+// opacity, 0 to 1; NULL for none.
+bool springboard_tweak_color_dock_in_session(const double *rgba);
 // A Mavericks (or, with classic, iOS 6) shelf in place of the dock's background,
 // until the next respring. Stored in SpringBoard, so it runs without Cyanide.
 bool springboard_tweak_mavericks_dock_in_session(MavericksDockOptions options);
@@ -40,6 +43,9 @@ bool springboard_tweak_hide_page_dots_in_session(bool showSlider);
 bool springboard_tweak_disable_today_view_in_session(void);
 // The Home Screen pages have moved by one because of it since the last call.
 bool springboard_tweak_today_view_moved_pages(void);
+// Going home from an app opened in Spotlight shows the Home Screen, not the
+// search again, until the next respring. iPhone only: iPads never return to it.
+bool springboard_tweak_no_spotlight_return_in_session(void);
 
 // Extends the lock-screen idle timer (the short "dim then sleep" countdown
 // that is separate from Settings > Auto-Lock) to the given number of seconds.
@@ -66,6 +72,7 @@ typedef enum {
     DSTweakDockBackground,
     DSTweakPageDots,
     DSTweakTodayView,
+    DSTweakSpotlightReturn,
     DSTweakMavericksDock,
     DSTweakCount
 } DSTweak;

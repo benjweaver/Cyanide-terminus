@@ -162,13 +162,11 @@ static bool fontow_write_file_cache(NSString *path, NSData *data, NSString **why
 // The Lock Screen isn't SpringBoard: PosterBoard draws the clock, chronod
 // manages the widgets and each widget is drawn by its own extension process
 // (e.g. the clock widget's). A respring leaves them all running with the font
-// they already loaded. Ended from inside SpringBoard (Cyanide may not signal
-// them; it runs in a SpringBoard session here), launchd and chronod start them
-// again and they load the font as it is now. The process list comes from a
-// system trace, as in the Process Viewer, not from kernel memory.
-static void fontow_restart_font_users(FontOWTarget target)
+// they already loaded. launchd and chronod start them again and they load the
+// font as it is now. The process list comes from a system trace, as in the
+// Process Viewer, not from kernel memory.
+int fontow_end_processes(BOOL (^match)(NSString *name))
 {
-    if (target == FontOWTargetMono) return;   // neither the clock nor the widgets use it
     __block NSArray<CyanideProcessInfo *> *processes = nil;
     dispatch_semaphore_t done = dispatch_semaphore_create(0);
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -178,17 +176,26 @@ static void fontow_restart_font_users(FontOWTarget target)
         }];
     });
     if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC)) != 0 || !processes) {
-        printf("[FONTOW] no process list; the Lock Screen keeps the old font until a restart\n");
-        return;
+        printf("[PROCESS] no process list; nothing was restarted\n");
+        return -1;
     }
+    int failed = 0;
     for (CyanideProcessInfo *p in processes) {
-        bool lockScreen = [p.name isEqualToString:@"PosterBoard"] || [p.name isEqualToString:@"chronod"] ||
-                          [p.name containsString:@"Widget"];
-        if (!lockScreen || p.pid <= 1) continue;
+        if (p.pid <= 1 || !match(p.name)) continue;
         uint64_t rc = r_dlsym_call(R_TIMEOUT, "kill", (uint64_t)p.pid, SIGKILL, 0, 0, 0, 0, 0, 0);
-        printf("[FONTOW] restarted %s (pid %d): %s\n", p.name.UTF8String, p.pid,
-               r_last_call_ok() && rc == 0 ? "ok" : "not allowed or failed");
+        bool ended = r_last_call_ok() && rc == 0;
+        if (!ended) failed++;
+        printf("[PROCESS] restarted %s (pid %d): %s\n", p.name.UTF8String, p.pid, ended ? "ok" : "not allowed or failed");
     }
+    return failed;
+}
+
+static void fontow_restart_font_users(FontOWTarget target)
+{
+    if (target == FontOWTargetMono) return;   // neither the clock nor the widgets use it
+    fontow_end_processes(^BOOL(NSString *name) {
+        return [name isEqualToString:@"PosterBoard"] || [name isEqualToString:@"chronod"] || [name containsString:@"Widget"];
+    });
 }
 
 #pragma mark - Apply and restore
