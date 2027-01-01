@@ -34,7 +34,7 @@ FlekSt0re** opens Cyanide on [FlekStore](https://flekstore.com/Cyanide).
 | 🧪 Terminus (A13, preliminary) | iPhone 11 / 11 Pro / 11 Pro Max / SE (2nd generation) on **27.0.1** (`24A446`) and **27.0** (`24A437`), and the iPhone 11 on its release candidate (`24A435`) are admitted for tester validation. The iPhone 11 on 27.0.1 still stops before kernel access ([#53](https://github.com/kolbicz/Cyanide-terminus/issues/53)); the others have not been run. iPhone 11 Pro on 27.2.1 is confirmed above; the other A13 models on 27.2 and 27.2.1 have not been run on a device. |
 | ❌ Not supported | iOS 26 and earlier, iOS **27.3** and later including its betas, A12 iPads (`iPad8,*` and `iPad11,*`: ANE subtype 1 has no carrier plan), and any pair the [support matrix](SUPPORT-MATRIX.md) does not list as Supported or Experimental. |
 
-**Find your device:** open [Find your device](SUPPORT-MATRIX.md#find-your-device), then iPhone or iPad and your model. It shows what to expect on each iOS version, with the tester reports.
+**Find your device:** the [device search](https://kolbicz.github.io/Cyanide-terminus/) shows what to expect on your model and iOS version, with the tester reports. The same list is in the [support matrix](SUPPORT-MATRIX.md#find-your-device).
 
 **Device not listed?** The [support matrix](SUPPORT-MATRIX.md) lists every model and build with a kernel profile and how it is admitted, including the Experimental ones. On iOS 27 each device and build needs its own offsets. See [Adding a device](CONTRIBUTING-offsets.md): you can request yours from the app's **Share Device Info** button, derive offsets from Apple's kernelcache without the device, or test unverified profiles.
 
