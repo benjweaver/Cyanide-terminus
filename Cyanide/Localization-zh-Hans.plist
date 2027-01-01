@@ -449,9 +449,9 @@ $3</string>
 		</dict>
 		<dict>
 			<key>pattern</key>
-			<string>^Stock iOS defaults: dock (-?[0-9][0-9.,]*), columns (-?[0-9][0-9.,]*), rows (-?[0-9][0-9.,]*)\. The optional Dock app move runs after Dock expansion and before page arrangement; the Watusi WhatsApp duplicate is the initial selection\. Page defaults are (-?[0-9][0-9.,]*) icons on page one and (-?[0-9][0-9.,]*) on later pages\.$</string>
+			<string>^Stock iOS defaults: dock (-?[0-9][0-9.,]*), columns (-?[0-9][0-9.,]*), rows (-?[0-9][0-9.,]*)\. The optional Dock app move runs after Dock expansion; the Watusi WhatsApp duplicate is the initial selection\.$</string>
 			<key>template</key>
-			<string>iOS 默认值：程序坞 $1 个图标，主屏幕 $2 列、$3 行。可选的“自动将所选 App 添加到程序坞”会在程序坞扩展之后、页面排列之前执行，初始选择为 Watusi 的 WhatsApp 分身。页面默认值：第一页 $4 个图标，之后每页 $5 个。</string>
+			<string>iOS 默认值：程序坞 $1 个图标，主屏幕 $2 列、$3 行。可选的“自动将所选 App 添加到程序坞”会在程序坞扩展之后执行，初始选择为 Watusi 的 WhatsApp 分身。</string>
 		</dict>
 		<dict>
 			<key>pattern</key>
@@ -1889,10 +1889,6 @@ Apple 已在 iOS 27.3 中修复了 Cyanide 所依赖的 Apple 神经网络引擎
 		<string>立即应用样式</string>
 		<key>Apps in use are left alone.</key>
 		<string>正在使用的 App 会跳过。</string>
-		<key>Arrange icons by page</key>
-		<string>按页排列图标</string>
-		<key>Arrange pages</key>
-		<string>整理页面</string>
 		<key>Auto Refresh</key>
 		<string>自动刷新</string>
 		<key>Auto-add Dock app</key>
@@ -1963,6 +1959,50 @@ Apple 已在 iOS 27.3 中修复了 Cyanide 所依赖的 Apple 神经网络引擎
 		<string>如果 jinsb 已打开，请先关闭它，然后注销（或重启）并重新打开 Cyanide。jinsb 会在 SpringBoard 中留下异常处理程序。</string>
 		<key>Respring (or reboot), then reopen Cyanide. Another tweak tool left SpringBoard exception handlers behind.</key>
 		<string>请注销（或重启），然后重新打开 Cyanide。另一个插件工具在 SpringBoard 中留下了异常处理程序。</string>
+		<key>Icon Layout Backup</key>
+		<string>图标布局备份</string>
+		<key>Bring your icons back after a respring or restart</key>
+		<string>注销或重启后找回图标位置</string>
+		<key>Saves where your icons are: home screen pages, folders, widgets and the Dock. After one Cyanide run it saves again each time you open an app or lock the device, even with Cyanide closed.
+
+If your icons have moved after a respring or restart, run Cyanide before you apply anything else. It asks whether to restore the saved layout or keep the current one. The layout from before a restore is kept too, so you can go back to it.
+
+Saving stops with a respring or restart and starts again with the next Cyanide run.</key>
+		<string>保存图标的位置：主屏幕页面、文件夹、小组件和程序坞。运行一次 Cyanide 后，每次打开 App 或锁定设备时都会重新保存，即使 Cyanide 已关闭。
+
+如果注销或重启后图标移位了，请先运行 Cyanide，再应用其他内容。它会询问是恢复已保存的布局还是保留当前布局。恢复之前的布局也会保留，方便你还原。
+
+注销或重启后停止保存，下次运行 Cyanide 时重新开始。</string>
+		<key>Restore Icon Layout?</key>
+		<string>要恢复图标布局吗？</string>
+		<key>Replace Saved Icon Layout?</key>
+		<string>要替换已保存的图标布局吗？</string>
+		<key>Cyanide has a saved icon layout. Restore it if your icons have moved, or keep the current one, which then replaces it.</key>
+		<string>Cyanide 中有已保存的图标布局。如果图标移位了，可以恢复它；也可以保留当前布局，当前布局随后会替换它。</string>
+		<key>Other tweaks are already active, so the saved icon layout can't be restored now. To restore it, respring first and then run Cyanide again.</key>
+		<string>其他插件已在生效，因此现在无法恢复已保存的图标布局。如需恢复，请先注销，然后再次运行 Cyanide。</string>
+		<key>Restore Saved Layout</key>
+		<string>恢复已保存的布局</string>
+		<key>Keep Current Layout</key>
+		<string>保留当前布局</string>
+		<key>Undo Last Restore</key>
+		<string>撤销上次恢复</string>
+		<key>Save Current Layout</key>
+		<string>保存当前布局</string>
+		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.</key>
+		<string>程序坞已满时，最近使用的 App 越多，图标越小。打开 App 后，新位置会逐渐填满。</string>
+		<key>Recent apps</key>
+		<string>最近使用的 App</string>
+		<key>Show recent apps</key>
+		<string>显示最近使用的 App</string>
+		<key>App Library button</key>
+		<string>App 资源库按钮</string>
+		<key>Always show the empty slider</key>
+		<string>始终显示空滑块</string>
+		<key>Empty slider</key>
+		<string>空滑块</string>
+		<key>Shows where you can swipe to move quickly through your pages, like the empty slider you see while editing the Home Screen. With the Search button turned on in iOS Settings, it is there anyway.</key>
+		<string>显示可以在哪里轻扫来快速翻页，就像编辑主屏幕时看到的空滑块。如果在 iOS 设置中开启了“搜索”按钮，它本来就会显示。</string>
 		<key>Background opacity</key>
 		<string>背景不透明度</string>
 		<key>Change Type</key>
@@ -2153,8 +2193,6 @@ Apple 已在 iOS 27.3 中修复了 Cyanide 所依赖的 Apple 神经网络引擎
 		<string>筛选此文件夹</string>
 		<key>Finding Apps</key>
 		<string>正在查找 App</string>
-		<key>First page icons</key>
-		<string>首页图标数</string>
 		<key>Folder Size</key>
 		<string>文件夹大小</string>
 		<key>Folders to Clean</key>
@@ -2393,14 +2431,10 @@ Apple 已在 iOS 27.3 中修复了 Cyanide 所依赖的 Apple 神经网络引擎
 		<string>原始备份</string>
 		<key>Originals</key>
 		<string>原始文件</string>
-		<key>Other page icons</key>
-		<string>其他页面图标数</string>
 		<key>Overwrite</key>
 		<string>覆盖</string>
 		<key>Packages</key>
 		<string>软件包</string>
-		<key>Page icon counts</key>
-		<string>页面图标数量</string>
 		<key>Passcode Style</key>
 		<string>密码键盘样式</string>
 		<key>Performance HUD</key>
@@ -3017,8 +3051,8 @@ Back up first, change one thing at a time and restart to check it before the nex
 		<string>每次应用都要在 @synchronized(settings_rc_lock()) 中检查 g_springboard_rc_ready。settings_mark_tweak_applied() 用于保证软件包状态准确。forget_remote_state() 会在注销和放弃会话时运行。</string>
 		<key>Porting from Theos / Substrate</key>
 		<string>从 Theos/Substrate 移植</string>
-		<key>Shipped templates: sbcustomizer (dock layout), darksword_tweaks (SpringBoard state toggles), powercuff (thermalmonitord one-shot), statbar (overlay window), axonlite (cached NC state).</key>
-		<string>现成模板：sbcustomizer（程序坞布局）、darksword_tweaks（SpringBoard 状态开关）、powercuff（对 thermalmonitord 的一次性操作）、statbar（叠加窗口）、axonlite（缓存的通知中心状态）。</string>
+		<key>Shipped templates: sbcustomizer (dock layout), springboard_tweaks (SpringBoard state toggles), powercuff (thermalmonitord one-shot), statbar (overlay window), axonlite (cached NC state).</key>
+		<string>现成模板：sbcustomizer（程序坞布局）、springboard_tweaks（SpringBoard 状态开关）、powercuff（对 thermalmonitord 的一次性操作）、statbar（叠加窗口）、axonlite（缓存的通知中心状态）。</string>
 		<key>RemoteCall isn't a hook framework. You can't intercept a method or replace a C function in place.</key>
 		<string>RemoteCall 不是钩子框架。你无法拦截方法，也无法就地替换 C 函数。</string>
 		<key>Ports work when the effect is a finite mutation — set this property, call this controller method, add this view, hold this assertion, or refresh on a timer.</key>
@@ -3854,12 +3888,12 @@ Ported from d1y/cyanide-ios.</key>
 		<string>在状态栏周围添加可配置的文本标签。各位置可显示自定义文本、日期/时间格式，以及电池、内存、网速、运行时间、IP 地址、磁盘空间、发热状态和流量统计等系统数值。
 
 移植自 d1y/cyanide-ios。</string>
-		<key>Custom dock, grid, app placement, and page counts</key>
-		<string>自定义程序坞、网格、App 位置和每页图标数</string>
-		<key>Customizes the dock icon count and the home screen icon grid (columns and rows). It can move a selected app into a newly available Dock slot, optionally hide icon labels, and apply separate icon capacities to the first and remaining Home Screen pages.
+		<key>Custom dock, grid, and app placement</key>
+		<string>自定义程序坞、网格和 App 位置</string>
+		<key>Customizes the dock icon count and the home screen icon grid (columns and rows). It can move a selected app into a newly available Dock slot and optionally hide icon labels. To bring icons back to their places after a respring, use Icon Layout Backup.
 
 The Watusi WhatsApp duplicate is selected by default for the optional Dock move; enter another app's bundle identifier in Settings to change it.</key>
-		<string>自定义程序坞图标数量和主屏幕图标网格（列数和行数）。还可以将所选 App 移到程序坞新增的位置、隐藏图标名称，并为主屏幕第一页和其余页面分别设置图标容量。
+		<string>自定义程序坞图标数量和主屏幕图标网格（列数和行数）。还可以将所选 App 移到程序坞新增的位置，并隐藏图标名称。如需在注销后让图标回到原位，请使用“图标布局备份”。
 
 可选的“自动将所选 App 添加到程序坞”默认选择 Watusi 的 WhatsApp 分身；要更改，请在“设置”中输入其他 App 的 Bundle ID。</string>
 		<key>Home Screen</key>
@@ -4034,10 +4068,14 @@ Ported from d1y/cyanide-ios.</key>
 		<string>带 App 资源库的 iPad 样式程序坞</string>
 		<key>Turns the Dock into SpringBoard's own iPad-style Dock, including the App Library button, for the current SpringBoard session.
 
+In its options you can choose how many recent apps it shows, from 1 to 8, and turn off the recent apps or the App Library button.
+
 Writes no system files. Turning it off brings the stock Dock back; so does a respring. Works together with Disable App Library: the App Library is then only in the Dock.
 
 Ported from hxhlb/cyanide.</key>
 		<string>在当前 SpringBoard 会话中，将程序坞变为 SpringBoard 自带的 iPad 样式程序坞，包含 App 资源库按钮。
+
+可在选项中设置显示多少个最近使用的 App（1 到 8 个），也可关闭最近使用的 App 或 App 资源库按钮。
 
 不写入系统文件。关闭后恢复系统自带的程序坞，注销同样会恢复。可与“停用 App 资源库”配合使用：这样 App 资源库就只出现在程序坞中。
 
@@ -4096,6 +4134,12 @@ Use Disable, Clean Up, or a respring to stop the timers.</key>
 要停止计时器，请使用“停用”“清理”，或进行注销。</string>
 		<key>Beta / unstable: sends private SpringBoard lock-screen and biometric-resource messages. Always On runs SpringBoard timers while the device is locked, so disable it or respring if Face ID feels noisy or unstable.</key>
 		<string>测试版/不稳定：会向 SpringBoard 发送与锁定屏幕和生物识别资源相关的私有消息。“始终开启”会在设备锁定期间运行 SpringBoard 计时器；如果面容 ID 反应过于频繁或不稳定，请将其停用或注销。</string>
+		<key>Disable Today View</key>
+		<string>停用“今天”视图</string>
+		<key>Remove the widgets page on the left</key>
+		<string>移除左侧的小组件页面</string>
+		<key>Removes the page with widgets to the left of your first Home Screen page, so swiping right there does nothing. Your widgets are kept, and so are those on the Home Screen itself. The widgets page of the Lock Screen stays. Turn it off to bring the page back; a respring also does.</key>
+		<string>移除主屏幕第一页左侧的小组件页面，在第一页向右轻扫将不再有反应。你的小组件会保留，主屏幕上的小组件也不受影响。锁定屏幕的小组件页面会保留。关闭此插件即可恢复该页面，注销后也会恢复。</string>
 		<key>Disable App Library</key>
 		<string>停用 App 资源库</string>
 		<key>Remove the App Library page</key>
@@ -4134,8 +4178,8 @@ Works on iOS 17 and later.</key>
 		<string>隐藏页面圆点</string>
 		<key>No page dots on the Home Screen</key>
 		<string>主屏幕上不再显示页面圆点</string>
-		<key>Hides the row of dots above the Dock that shows which Home Screen page you are on. The Search button, if you use it, stays. Tapping or swiping where the dots were still works, for example to move quickly through your pages. Dots inside folders stay. Turn it off to bring the dots back; a respring also does.</key>
-		<string>隐藏程序坞上方用于指示当前主屏幕页面的一排圆点。如果你使用“搜索”按钮，它会保留。在圆点原来的位置轻点或轻扫仍然有效，例如用来快速翻页。文件夹内的圆点会保留。关闭此插件即可恢复圆点，注销同样会恢复。</string>
+		<key>Hides the row of dots above the Dock that shows which Home Screen page you are on. The Search button, if you use it, stays. Tapping or swiping where the dots were still works, for example to move quickly through your pages. Dots inside folders stay. An option in its settings keeps the empty slider on screen, so you can see where it is. Turn it off to bring the dots back; a respring also does.</key>
+		<string>隐藏程序坞上方用于指示当前主屏幕页面的一排圆点。如果你使用“搜索”按钮，它会保留。在圆点原来的位置轻点或轻扫仍然有效，例如用来快速翻页。文件夹内的圆点会保留。可在其设置中让空滑块始终显示，方便看到它的位置。关闭此插件即可恢复圆点，注销同样会恢复。</string>
 		<key>Zero Wake Animation</key>
 		<string>取消唤醒动画</string>
 		<key>Snap on instantly when waking</key>
@@ -5730,8 +5774,6 @@ Use Nominal for daily use, then raise it only when you want stronger throttling.
 		<string>通话录音提示音</string>
 		<key>These entries are not installable because they do not work yet. They remain visible so the unfinished settings/source paths are discoverable for anyone who wants to continue them.</key>
 		<string>这些项目尚不能正常工作，因此无法安装。之所以保留显示，是为了方便有意继续开发的人找到这些未完成的设置和源码路径。</string>
-		<key>kexploit_opa334 runs once per app lifetime. Keep Alive applies only while Cyanide is minimized; an App Switcher kill still terminates the process.</key>
-		<string>kexploit_opa334 在每次启动 App 后只运行一次。“后台保持运行”仅在 Cyanide 切到后台时有效；从 App 切换器中关闭 Cyanide 仍会终止进程。</string>
 		<key>SpringBoard Tweaks (originally from the DarkSword-Tweaks set). These are SpringBoard memory patches: one you turn off stays active until the next respring.</key>
 		<string>SpringBoard 插件（最初来自 DarkSword-Tweaks 合集）。这些插件修补的是 SpringBoard 的内存：关闭某个插件后，它仍会保持生效，直到下次注销。</string>
 		<key>Overrides _UIAnimationDragCoefficient in SpringBoard. Type the raw coefficient: 1.00 = stock, 0.50 = 2× faster, 0.25 = 4× faster, minimum 0.01. Originally from kolbicz/DarkSword-Tweaks.</key>
@@ -7362,8 +7404,8 @@ Cyanide 即将关闭。请重新打开以开始使用。你可以在“设置”
 		<string>自定义运营商名称</string>
 		<key>iOS Beta</key>
 		<string>iOS 测试版</string>
-		<key>A page holds as many icons as the portrait grid. If the landscape grid has fewer places, the last icons on a full page only appear in portrait. The iPad's Dock sizes itself. Page defaults are %ld icons on page one and %ld on later pages.</key>
-		<string>每页可容纳的图标数量由竖屏网格决定。如果横屏网格能放下的图标较少，排满一页时，最后几个图标只能在竖屏下看到。iPad 会自动调整程序坞大小。默认情况下，第一页可放 %ld 个图标，后续每页可放 %ld 个。</string>
+		<key>A page holds as many icons as the portrait grid. If the landscape grid has fewer places, the last icons on a full page only appear in portrait. The iPad's Dock sizes itself.</key>
+		<string>每页可容纳的图标数量由竖屏网格决定。如果横屏网格能放下的图标较少，排满一页时，最后几个图标只能在竖屏下看到。iPad 会自动调整程序坞大小。</string>
 		<key>Add Carrier</key>
 		<string>添加运营商</string>
 		<key>Show this carrier as:</key>
@@ -7544,10 +7586,10 @@ Run Cyanide after changing a name, and keep it open with the screen on until the
 		<string>正在更改 Bundle ID</string>
 		<key>The IPA is saved. This takes a few seconds.</key>
 		<string>IPA 已保存。还需要几秒钟。</string>
-		<key>Customizes the dock icon count and the home screen icon grid (columns and rows; on iPad also separately for landscape). It can move a selected app into a newly available Dock slot, optionally hide icon labels, and apply separate icon capacities to the first and remaining Home Screen pages.
+		<key>Customizes the dock icon count and the home screen icon grid (columns and rows; on iPad also separately for landscape). It can move a selected app into a newly available Dock slot and optionally hide icon labels. To bring icons back to their places after a respring, use Icon Layout Backup.
 
 The Watusi WhatsApp duplicate is selected by default for the optional Dock move; enter another app's bundle identifier in Settings to change it.</key>
-		<string>自定义程序坞图标数量和主屏幕图标网格（列数和行数；在 iPad 上还可单独设置横屏）。还可以将所选 App 移到程序坞新增的位置、隐藏图标名称，并为主屏幕第一页和其余页面分别设置图标容量。
+		<string>自定义程序坞图标数量和主屏幕图标网格（列数和行数；在 iPad 上还可单独设置横屏）。还可以将所选 App 移到程序坞新增的位置，并隐藏图标名称。如需在注销后让图标回到原位，请使用“图标布局备份”。
 
 可选的“自动将所选 App 添加到程序坞”默认选择 Watusi 的 WhatsApp 分身；要更改，请在“设置”中输入其他 App 的 Bundle ID。</string>
 		<key>Not Tested Yet</key>
@@ -7586,6 +7628,50 @@ The effects are from Cylinder by Reed Weichler and Ryan Nair (MIT License), by t
 运行结束前，请保持 Cyanide 打开且屏幕点亮。效果仅在内存中生效，注销后会失效，直到下次运行 Cyanide。
 
 这些效果来自 Reed Weichler 和 Ryan Nair 的 Cylinder（MIT 许可证），各效果的作者见列表。根据滚动位置播放效果是 ossieandco 的创意 (lara-f2)。</string>
+		<key>Cloudflare</key>
+		<string>Cloudflare 节点</string>
+		<key>CacheFly</key>
+		<string>CacheFly 节点</string>
+		<key>OVHcloud</key>
+		<string>OVHcloud 节点</string>
+		<key>Hotspot Diagnostics</key>
+		<string>热点诊断</string>
+		<key>Run iPhone-only tests</key>
+		<string>运行 iPhone 本机测试</string>
+		<key>Ready. Turn Personal Hotspot off for the phone-only baseline.</key>
+		<string>已就绪。请关闭“个人热点”以测试仅手机本机的基线。</string>
+		<key>Stop tests</key>
+		<string>停止测试</string>
+		<key>Testing the iPhone's own connection...</key>
+		<string>正在测试 iPhone 本机连接…</string>
+		<key>Phone-only tests complete.</key>
+		<string>仅手机本机测试完成。</string>
+		<key>Testing %@ over HTTPS...</key>
+		<string>正在通过 HTTPS 测试 %@…</string>
+		<key>Stopped.</key>
+		<string>已停止。</string>
+		<key>Auto-apply Hotspot TTL 63</key>
+		<string>自动应用热点 TTL 63</string>
+		<key>Off by default. When on, every apply run sets the phone's default IPv4 TTL and IPv6 Hop Limit to 63 once kernel access is armed. The two globals are resolved from the exact kernelcache; when either cannot be identified, auto-apply is skipped. This only affects tether detection that relies on an unexpected TTL or hop limit: it does not rewrite forwarded tether packets or in-transit ICMP/error packets, and it does not defeat DPI, QoS, or plan-level prioritization. These are in-memory kernel values: a respring keeps them, and a restart sets both back to 64. The Hotspot TTL / Hop Limit tool can still set or restore them manually.</key>
+		<string>默认关闭。开启后，每次应用时，在获得内核访问权限后会将该手机默认的 IPv4 TTL 和 IPv6 Hop Limit 设为 63。这两个全局变量会从精确的 kernelcache 中解析；只要有一项无法识别，自动应用就会被跳过。这只会影响依赖异常 TTL 或跳数限制的热点检测：不会改写转发的热点数据包或途中生成的 ICMP/错误数据包，也不会绕过 DPI、QoS 或套餐级优先级。这些是内存中的内核值：注销后仍然有效，重新启动后都会恢复为 64。仍可在“热点 TTL / 跳数限制”工具中手动设置或恢复。</string>
+		<key>Hotspot TTL / Hop Limit</key>
+		<string>热点 TTL / 跳数限制</string>
+		<key>Could not read the default IPv4 TTL or IPv6 Hop Limit. Run the Terminus exploit from Home, then try again.</key>
+		<string>无法读取默认的 IPv4 TTL 或 IPv6 Hop Limit。请先从首页运行 Terminus 漏洞利用，然后重试。</string>
+		<key>Cyanide could not identify both the default IPv4 TTL and IPv6 Hop Limit globals in this kernel image. Nothing was changed.</key>
+		<string>Cyanide 无法在这个内核镜像中识别默认的 IPv4 TTL 和 IPv6 Hop Limit 全局变量。未做任何更改。</string>
+		<key>The phone's default IPv4 TTL is currently %d and its IPv6 Hop Limit is %d.
+
+%@%@</key>
+		<string>此手机默认的 IPv4 TTL 当前为 %d，IPv6 Hop Limit 当前为 %d。
+
+%@%@</string>
+		<key>Set both to 63</key>
+		<string>两者都设为 63</string>
+		<key>Restore both to 64</key>
+		<string>两者都恢复为 64</string>
+		<key>Phone diagnostics</key>
+		<string>手机诊断</string>
 	</dict>
 </dict>
 </plist>

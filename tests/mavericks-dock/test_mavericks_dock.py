@@ -6,7 +6,7 @@ CY = TESTS.parent / "Cyanide"
 sys.path.insert(0, str(TESTS / "remote-program"))
 import program
 program.check_calls(CY / "tweaks")
-S, SH, M, H, P, D, DH = ((CY / f).read_text() for f in ("SettingsViewController.m", "SettingsViewController.h", "tweaks/darksword_tweaks.m", "tweaks/darksword_tweaks.h", "installer/PackageCatalog.m", "tweaks/mavericks_dock.m", "tweaks/mavericks_dock_program.h"))
+S, SH, M, H, P, D, DH = ((CY / f).read_text() for f in ("SettingsViewController.m", "SettingsViewController.h", "tweaks/springboard_tweaks.m", "tweaks/springboard_tweaks.h", "installer/PackageCatalog.m", "tweaks/mavericks_dock.m", "tweaks/mavericks_dock_program.h"))
 KEY = r"\bkSettingsDSMavericksDock\b"
 # The lists of a tweak that works, the two places where an option stands for its switch, and the three where a shelf
 # that was taken out comes back only if its switch is still on.
@@ -25,10 +25,14 @@ assert P.count("enabledKey:kSettingsDSMavericksDock\n") == 1 and "settingsSectio
 ids = [x.strip() for x in re.search(r"typedef enum \{([^}]*)DSTweakCount", H).group(1).split(",")]
 names = re.findall(r'@"(\w+)"', re.search(r"kDSTweakNames\[DSTweakCount\] = \{(.*?)\};", M, re.S).group(1))
 assert ids.index("DSTweakMavericksDock") == names.index("mavericks")
-# Whatever builds or stops the iPad Dock takes the shelf out first, and puts it back.
-for call in re.finditer(r"floatingdock_(apply|stop)_in_session\(\);", S):
-    assert "hadShelf = settings_prepare_new_dock_locked();" in S[call.start() - 120:call.start()], S[call.start() - 120:call.end()]
-    assert re.search(r"settings_follow_new_dock_locked\([^;]*, hadShelf\);", S[call.end():call.end() + 140])
+# Whatever builds or stops the iPad Dock, or builds the Home Screen anew, takes the shelf out first, and puts it back.
+for start, call in (("static bool settings_apply_floatingdock(NSUserDefaults *d)", "floatingdock_apply_in_session()"),
+                    ("static bool settings_stop_floatingdock(void)", "floatingdock_stop_in_session()"),
+                    ("static bool settings_restore_icon_layout_locked(NSUserDefaults *d, SettingsIconLayoutMode mode)", "iconlayout_restore_in_session(")):
+    assert S.count(call) == 1, call
+    steps = S[S.index(start + "\n{"):]; steps = steps[:steps.index("\n}\n")]
+    places = [steps.index(x) for x in ("hadShelf = settings_prepare_new_dock_locked();", call, "settings_follow_new_dock_locked(", "return ok;")]
+    assert places == sorted(places), call
 
 # --- The program ---
 shared, part, end = (program.text(DH, "kMavericksDock" + name) for name in ("Shared", "Part", "End"))
@@ -64,7 +68,7 @@ assert "if (!ok && mavericks_dock_remove_in_session()) r_msg2_main(pool, \"remov
 # --- With Hide Dock Background ---
 def fn(sig):
     i = M.index("\n" + sig); return M[i:M.index("\n}\n", i) + 3]
-undo = fn("bool darksword_tweak_undo_in_session(DSTweak tweak)")
+undo = fn("bool springboard_tweak_undo_in_session(DSTweak tweak)")
 body = undo[undo.index("    if (tweak == DSTweakDoubleTapLock)"):undo.index("    } else if (tweak == DSTweakPageDots")] + "    }\n"
 STUB = r"""
 #import <Foundation/Foundation.h>
@@ -78,7 +82,7 @@ void ds_remove_double_tap_to_lock(void) {}
 uint64_t ds_dock_view(void) { return floats ? 0 : 6; }
 int ds_floating_docks(uint64_t *docks, int most) { return floats ? 1 : 0; }
 NSDictionary *ds_journal_for_session(void) { return @{ @"tweaks": tweaks }; }
-void darksword_journal_begin(int t) { current = t; }
+void springboard_journal_begin(int t) { current = t; }
 void ds_journal_record(NSString *t, uint64_t a, uint64_t b, uint64_t c, int d, uint64_t e, uint64_t f) { tweaks[kDSTweakNames[current]] = @[t]; }
 bool ds_set_dock_background_hidden(bool h) { assert(!h || [tweaks[kDSTweakNames[current]] count] || !shelf); hidden = h; return true; }
 bool ds_set_floating_docks_background_hidden(const uint64_t *docks, int count, bool h) { return ds_set_dock_background_hidden(h); }
@@ -92,8 +96,8 @@ static bool undo(DSTweak tweak) {
     NSDictionary *journal = @{ @"tweaks": tweaks }; NSArray *entries = tweaks[kDSTweakNames[tweak]];
 """ + body + r"""
     [tweaks removeObjectForKey:kDSTweakNames[tweak]]; return true; }
-static bool dock(void) { return darksword_tweak_mavericks_dock_in_session((MavericksDockOptions){ 0 }); }
-static bool background(void) { return darksword_tweak_hide_dock_background_in_session(); }
+static bool dock(void) { return springboard_tweak_mavericks_dock_in_session((MavericksDockOptions){ 0 }); }
+static bool background(void) { return springboard_tweak_hide_dock_background_in_session(); }
 int main(void) {
     for (int i = 0; i < 2; i++) {
         floats = i; tweaks = [NSMutableDictionary new]; shelf = hidden = false;
@@ -132,21 +136,25 @@ static bool journal, stored, floating, shelfFloats, labels, fails;
 BOOL settings_tweak_is_applied(NSString *key) { return [applied containsObject:key]; }
 void settings_mark_tweak_applied(NSString *key, BOOL yes) { if (yes) [applied addObject:key]; else [applied removeObject:key]; }
 MavericksDockOptions settings_mavericks_dock_options(id d) { return options; }
-bool darksword_tweak_undo_pending(DSTweak t) { return journal; }
+bool springboard_tweak_undo_pending(DSTweak t) { return journal; }
 bool mavericks_dock_is_installed_in_session(void) { return stored; }
 bool mavericks_dock_remove_in_session(void) { if (stored) labels = false; stored = false; return true; }
-bool darksword_tweak_mavericks_dock_in_session(MavericksDockOptions o) {
+bool springboard_tweak_mavericks_dock_in_session(MavericksDockOptions o) {
     mavericks_dock_remove_in_session(); journal = true; if (fails) return false; shelfFloats = floating; labels = labels || o.labels; return stored = true; }
 int sbcustomizer_set_dock_labels_in_session(bool show, bool force) { labels = show; return 1; }
 void floatingdock_forget_remote_state(void) {}
 bool floatingdock_stop_in_session(void) { assert(!stored); floating = false; return true; }
+bool floatingdock_has_state(void) { return floating; }
+bool dockrecents_has_state(void) { return true; }
+bool dockrecents_stop_in_session(void) { assert(!stored && floating); return true; }
 static BOOL settings_prepare_new_dock_locked(void);
 static void settings_follow_new_dock_locked(NSUserDefaults *d, BOOL hadShelf);
 """.replace("OPTIONS", re.search(r"typedef struct \{.*?\} MavericksDockOptions;", (CY / "tweaks/mavericks_dock.h").read_text(), re.S).group(0))
 AROUND += "".join(settings_fn(sig) for sig in (
     "static void settings_restore_dock_labels_locked(NSUserDefaults *d)", "static BOOL settings_shelf_is_stored_locked(void)",
     "static bool settings_apply_mavericks_dock_locked(NSUserDefaults *d)", "static BOOL settings_prepare_new_dock_locked(void)",
-    "static void settings_follow_new_dock_locked(NSUserDefaults *d, BOOL hadShelf)", "static bool settings_stop_floatingdock_registered(BOOL springboardWillDie)"))
+    "static void settings_follow_new_dock_locked(NSUserDefaults *d, BOOL hadShelf)", "static bool settings_stop_floatingdock(void)",
+    "static bool settings_stop_floatingdock_registered(BOOL springboardWillDie)"))
 AROUND += r"""
 static void start(void) {
     on = [@{ kSettingsDSMavericksDock: @YES } mutableCopy]; applied = [NSMutableSet setWithObject:kSettingsDSMavericksDock];
@@ -179,7 +187,7 @@ int main(void) {
     puts("around the shelf ok"); }
 """.replace("ISNEW", is_new)
 
-code = fn("bool darksword_tweak_hide_dock_background_in_session(void)") + fn("bool darksword_tweak_mavericks_dock_in_session(MavericksDockOptions options)")
+code = fn("bool springboard_tweak_hide_dock_background_in_session(void)") + fn("bool springboard_tweak_mavericks_dock_in_session(MavericksDockOptions options)")
 with tempfile.TemporaryDirectory() as tmp:
     for name, source in (("around", AROUND), ("background", STUB + code + MAIN)):
         pathlib.Path(tmp, name + ".m").write_text(source)
